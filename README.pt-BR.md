@@ -252,7 +252,7 @@ cd android && ./gradlew assembleRelease
 - **[SDL](https://libsdl.org)** e **[rcheevos](https://github.com/RetroAchievements/rcheevos)**.
 
 Feito com auxílio de IA generativa: Claude Code (Anthropic) em todo o projeto, e DeepSeek no jogo
-de Mega Drive.
+de Mega Drive e na revisão do código.
 
 ## Licença
 

@@ -273,6 +273,10 @@ if(UNIX)
   target_link_libraries(rear_warning_test PRIVATE m)
 endif()
 add_test(NAME rear_warning COMMAND rear_warning_test)
+# Which controller plays as which player.
+add_executable(pad_slots_test tests/pad_slots_test.c)
+target_include_directories(pad_slots_test PRIVATE src)
+add_test(NAME pad_slots COMMAND pad_slots_test)
 if(UNIX)
   # Network races need the same TP4Droid on both devices; each says which one to update.
   add_executable(net_version_test tests/net_version_test.c src/netplay.c)

@@ -7,7 +7,7 @@
     <string name="link_youtube">YouTube</string>
 
     <string name="credits_title">TP4Droid</string>
-    <string name="credits_port">Android port by cricastrocoli, made with the help of generative AI (Claude Code, by Anthropic).\nBased on Top Gear PC, the PC port by Chris Bradshaw (thebradshaw), used with his permission.</string>
+    <string name="credits_port">Android port by cricastrocoli, made with the help of generative AI (Claude Code, by Anthropic; code review by DeepSeek).\nBased on Top Gear PC, the PC port by Chris Bradshaw (thebradshaw), used with his permission.</string>
     <string name="credits_built_on_title">Built on</string>
     <string name="credits_built_on">Top Gear PC, by Chris Bradshaw\nLakeSnes, by angelo-wf (MIT)\nSDL3 (zlib) · zlib · rcheevos, by RetroAchievements (MIT)</string>
     <string name="credits_notice">A fan project, not affiliated with or endorsed by Kemco, Gremlin Graphics or Nintendo. Top Gear is a trademark of its owners. You need your own copy of the game (ROM); none is included.</string>

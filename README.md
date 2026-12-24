@@ -251,7 +251,7 @@ cd android && ./gradlew assembleRelease
 - **[SDL](https://libsdl.org)** and **[rcheevos](https://github.com/RetroAchievements/rcheevos)**.
 
 Generative AI helped make this: Claude Code (Anthropic) throughout, and DeepSeek in the
-Genesis game.
+Genesis game and in code review.
 
 ## License
 

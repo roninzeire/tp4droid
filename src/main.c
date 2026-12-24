@@ -17,6 +17,7 @@
 #include "input_script.h"
 #include "md/md_music.h"
 #include "md/md_rumble.h"
+#include "pad_slots.h"
 #include "rear_warning.h"
 #include "netplay.h"
 #include "port/port.h"
@@ -165,7 +166,8 @@ static struct {
   SDL_Renderer* renderer;
   SDL_Texture* texture;
   SDL_AudioStream* audio;
-  SDL_Gamepad* pads[2];
+  SDL_Gamepad* pads[2];  // player 1's and 2's, of those open (padSlots)
+  PadSlots padSlots;
   TgGame* game;
   bool fullscreen;
   bool integerScale;
@@ -484,24 +486,35 @@ static uint32_t padButtons(SDL_Gamepad* pad, int player) {
   return b;
 }
 
+static void applyPads(void) {
+  for(int i = 0; i < 2; i++) app.pads[i] = app.padSlots.slot[i] ? SDL_GetGamepadFromID(app.padSlots.slot[i]) : NULL;
+}
+
 static void openPad(SDL_JoystickID id) {
-  for(int i = 0; i < 2; i++) if(app.pads[i] && SDL_GetGamepadID(app.pads[i]) == id) return;  // already open
-  for(int i = 0; i < 2; i++) {
-    if(app.pads[i] == NULL) {
-      app.pads[i] = SDL_OpenGamepad(id);
-      return;
-    }
+  if(pad_find(&app.padSlots, id) >= 0 || app.padSlots.n == PAD_MAX) return;
+  SDL_Gamepad* pad = SDL_OpenGamepad(id);
+  if(pad == NULL) {
+    SDL_Log("Controller %u: %s", (unsigned) id, SDL_GetError());
+    return;
   }
+  pad_added(&app.padSlots, id);
+  applyPads();
 }
 
 static void closePad(SDL_JoystickID id) {
-  for(int i = 0; i < 2; i++) {
-    if(app.pads[i] && SDL_GetGamepadID(app.pads[i]) == id) {
-      SDL_CloseGamepad(app.pads[i]);
-      app.pads[i] = NULL;
-    }
-  }
+  if(pad_find(&app.padSlots, id) < 0) return;
+  SDL_Gamepad* pad = SDL_GetGamepadFromID(id);
+  pad_removed(&app.padSlots, id);
+  applyPads();
+  if(pad) SDL_CloseGamepad(pad);
 }
+
+#ifdef __ANDROID__
+// A button or a stick of this controller was moved: it takes the place of one never touched.
+static void padInput(SDL_JoystickID id) {
+  if(pad_input(&app.padSlots, id)) applyPads();
+}
+#endif
 
 // The options are remembered in settings.txt in the settings folder, one "name 0|1" per line.
 typedef struct {
@@ -1885,6 +1898,16 @@ static void crashReportSave(void) {
     fprintf(f, "# Crash report: %u frames from start.state (frame %u of the session) to the report.\n", app.frame - base, base);
     fprintf(f, "# Game %d; language %s, high frame rate %d, full view %d, tall road %d, map top %d, speed bottom %d, ghost %d, side by side %d, Mega Drive music %d\n",
             app.gameId, app.langPt ? "pt" : "en", app.highFps, app.fullView, app.tallRoad, app.mapTop, app.speedBottom, app.ghost, app.sideBySide, app.mdActive);
+    int joysticks = 0;
+    SDL_JoystickID* ids = SDL_GetJoysticks(&joysticks);
+    for(int i = 0; ids && i < joysticks; i++) {
+      const char* name = SDL_GetJoystickNameForID(ids[i]);
+      int k = pad_find(&app.padSlots, ids[i]);
+      fprintf(f, "# Controller %u: %s, %04x:%04x, gamepad %d, open %d, used %d, player %d\n", (unsigned) ids[i], name ? name : "?",
+              SDL_GetJoystickVendorForID(ids[i]), SDL_GetJoystickProductForID(ids[i]), SDL_IsGamepad(ids[i]), k >= 0, k >= 0 && app.padSlots.used[k],
+              app.padSlots.slot[0] == ids[i] ? 1 : app.padSlots.slot[1] == ids[i] ? 2 : 0);
+    }
+    SDL_free(ids);
     fprintf(f, "0 fullview %s\n0 tallroad %s\n0 maptop %s\n0 speedbottom %s\n0 ghost %s\n0 sidebyside %s\n",
             app.fullView ? "on" : "off", app.tallRoad ? "on" : "off", app.mapTop ? "on" : "off", app.speedBottom ? "on" : "off",
             app.ghost ? "on" : "off", app.sideBySide ? "on" : "off");
@@ -2748,9 +2771,10 @@ static void menuRow(int id, int dir, bool chosen) {
     }
     case M_SWAP: {
       if(!chosen) return;
-      SDL_Gamepad* t = app.pads[0];
-      app.pads[0] = app.pads[1];
-      app.pads[1] = t;
+      uint32_t t = app.padSlots.slot[0];
+      app.padSlots.slot[0] = app.padSlots.slot[1];
+      app.padSlots.slot[1] = t;
+      applyPads();
       return;
     }
     case M_KEYS1: if(chosen) menuShow(0, 1, 0); return;
@@ -3217,6 +3241,9 @@ int main(int argc, char** argv) {
   // Landscape only, and the Back button opens the options menu instead of closing the app.
   SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
   SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+  // Controllers only through Android itself: SDL's own USB drivers claim some handhelds' built-in
+  // controller (Mangmi Air X), can't open it, and leave the game without it.
+  SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
 #endif
   if(!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Top Gear", SDL_GetError(), NULL);
@@ -3536,6 +3563,9 @@ int main(int argc, char** argv) {
     while(SDL_PollEvent(&e)) {
 #ifndef __ANDROID__
       if(menu.open && menuEvent(&e)) continue;
+#else
+      if(e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) padInput(e.gbutton.which);
+      else if(e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && (e.gaxis.value > 16000 || e.gaxis.value < -16000)) padInput(e.gaxis.which);
 #endif
       switch(e.type) {
         case SDL_EVENT_QUIT: running = false; break;
@@ -3762,7 +3792,7 @@ int main(int argc, char** argv) {
   tg_input_script_free(&app.replay);
   tg_game_destroy(app.game);
   tg_rom_free(&rom);
-  for(int i = 0; i < 2; i++) if(app.pads[i]) SDL_CloseGamepad(app.pads[i]);
+  while(app.padSlots.n) closePad(app.padSlots.id[0]);
   if(app.audio) SDL_DestroyAudioStream(app.audio);
   SDL_DestroyTexture(app.texture);
   if(app.insetTexture) SDL_DestroyTexture(app.insetTexture);

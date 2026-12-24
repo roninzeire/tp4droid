@@ -3,7 +3,7 @@
     <string name="tagline">CORRIDA 16 BITS</string>
     <string name="made_by">Port para Android por <b>cricastrocoli</b></string>
 
-    <string name="credits_port">Port para Android por cricastrocoli, feito com auxílio de IA generativa (Claude Code, da Anthropic).\nBaseado no Top Gear PC, o port para PC de Chris Bradshaw (thebradshaw), usado com a permissão dele.</string>
+    <string name="credits_port">Port para Android por cricastrocoli, feito com auxílio de IA generativa (Claude Code, da Anthropic; revisão de código pelo DeepSeek).\nBaseado no Top Gear PC, o port para PC de Chris Bradshaw (thebradshaw), usado com a permissão dele.</string>
     <string name="credits_built_on_title">Feito com</string>
     <string name="credits_built_on">Top Gear PC, de Chris Bradshaw\nLakeSnes, de angelo-wf (MIT)\nSDL3 (zlib) · zlib · rcheevos, do RetroAchievements (MIT)</string>
     <string name="credits_notice">Um projeto de fã, sem afiliação nem endosso da Kemco, da Gremlin Graphics ou da Nintendo. Top Gear é marca dos seus donos. É preciso ter a sua própria cópia do jogo (ROM); nenhuma vem incluída.</string>
