@@ -107,6 +107,9 @@ Drive para o Top Gear 2 de Super Nintendo.
 | Carro fantasma | ✔ | ✔ | ✔ | |
 | RetroAchievements (modo casual) | ✔ | ✔ | ✔ | ✔ |
 | Contador de voltas e rival em destaque | ✔ | | | |
+| Estrada alta, que ocupa mais da tela (opcional) | 1 jogador | 1 jogador | 1 jogador | |
+| Combustível infinito (opcional) | ✔ | ✔ | ✔ | |
+| Avanço rápido (opcional) | ✔ | ✔ | ✔ | ✔ |
 
 E também:
 
@@ -114,6 +117,8 @@ E também:
   sonoros do SNES. Importe a ROM do Mega Drive e ative.
 - **[Música junto com os efeitos sonoros](#música-e-efeitos-sonoros-ao-mesmo-tempo)** no jogo
   de Mega Drive, que originalmente toca um ou outro.
+- **Avanço rápido**: segure R3, ou o botão dele na tela, e o jogo corre de 2 a 8 vezes mais rápido.
+  Bom para aberturas e menus. Ligue antes nas opções; não funciona nas corridas pelo Wi-Fi.
 - **Controles de toque** que você move, redimensiona, esconde ou duplica, num editor de layout.
 - **Todos os botões podem ser trocados**, e o controle vibra nas batidas e no nitro.
 - **Filtros**: pixels nítidos, bordas suaves ou scanlines, além de cores de TV e 4:3 ou 8:7.
@@ -129,7 +134,9 @@ estava, como ia na corrida, quando parava para reabastecer. A passagem para a
   outros.
 - **O aviso RIVAL NO BOX** (RIVAL IN PIT em inglês) pisca na tela enquanto ele reabastece.
 
-Os dois dividem uma chave nas opções. Também acrescentamos dois extras:
+Os dois dividem uma chave nas opções. E, se você sente falta da metade do rival, a visão em tela
+cheia tem a escolha **Com o rival**: a sua corrida ocupa a maior parte da tela, e a dele fica numa
+faixa embaixo. Também acrescentamos dois extras:
 
 - **Uma seta para quem está prestes a te ultrapassar**, do lado por onde o carro vem, mais forte
   quanto mais perto ele chega. Vale para os quatro jogos e tem a sua própria chave.

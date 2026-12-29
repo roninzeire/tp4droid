@@ -72,6 +72,8 @@ static uint16_t glyph(uint8_t c) {
 static void draw_lang(TgRegs* r, const char* pt, uint32_t bank, uint16_t x) {
   uint8_t db = r->db;
   uint8_t hi = (uint8_t) (r->a >> 8);
+  // The track description's conditions ($06:D105-$D228): its headings are a picture.
+  if((bank & 0x7F0000) == 0x060000 && x >= 0xD105 && x < 0xD229) tg3_lang_track_page();
   zs(r, 0x16, r->y);
   uint16_t y = z(r, 0x74);
   while(*pt) {

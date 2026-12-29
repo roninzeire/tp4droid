@@ -1,4 +1,4 @@
-// Fibers: Windows fibers, or ucontext elsewhere.
+// Fibers: Windows fibers, a small context switch of our own on ARM, or ucontext elsewhere.
 
 #if defined(__APPLE__) && !defined(_XOPEN_SOURCE)
 #define _XOPEN_SOURCE 600  // newer macOS SDKs declare the ucontext functions only with it
@@ -59,7 +59,7 @@ bool tg_fiber_resume(TgFiber* f) {
 
 void tg_fiber_yield(void) { SwitchToFiber(g_current->caller); }
 
-#elif (defined(__ANDROID__) || defined(__APPLE__)) && defined(__aarch64__)
+#elif (defined(__linux__) || defined(__APPLE__)) && defined(__aarch64__)
 // Android's C library has no ucontext functions (and iOS forbids them, while macOS has
 // deprecated them): a small AArch64 context switch instead. Apple's assembler wants a
 // leading underscore on C names and has no .type/.size; x18 is left alone (Apple reserves it).
@@ -146,6 +146,90 @@ TgFiber* tg_fiber_create(TgFiberFn* fn, void* arg, size_t stack_size) {
   for(int i = 0; i < 22; i++) frame[i] = NULL;
   frame[0] = f;                     // x19
   frame[11] = (void*) tg_ctx_start; // x30
+  f->sp = frame;
+  return f;
+}
+
+void tg_fiber_destroy(TgFiber* f) {
+  free(f->stack);
+  free(f);
+}
+
+bool tg_fiber_resume(TgFiber* f) {
+  if(f->done) return false;
+  TgFiber* prev = g_current;
+  g_current = f;
+  tg_ctx_switch(&f->caller_sp, f->sp);
+  g_current = prev;
+  return !f->done;
+}
+
+void tg_fiber_yield(void) {
+  TgFiber* f = g_current;
+  tg_ctx_switch(&f->sp, f->caller_sp);
+}
+
+#elif defined(__linux__) && defined(__arm__) && defined(__ARM_FP)
+// 32-bit ARM (handhelds, and Android's C library has no ucontext functions there either): the
+// same, saving r4-r11, lr and d8-d15. Compiled as ARM code; interworking returns to Thumb.
+void tg_ctx_switch(void** save, void* to);
+__asm__(
+  ".text\n"
+  ".syntax unified\n"
+  ".arm\n"
+  ".p2align 2\n"
+  ".global tg_ctx_switch\n.type tg_ctx_switch, %function\ntg_ctx_switch:\n"
+  "  push {r4-r11, lr}\n"
+  "  sub sp, sp, #4\n"
+  "  vpush {d8-d15}\n"
+  "  str sp, [r0]\n"
+  "  mov sp, r1\n"
+  "  vpop {d8-d15}\n"
+  "  add sp, sp, #4\n"
+  "  pop {r4-r11, pc}\n"
+  ".size tg_ctx_switch, .-tg_ctx_switch\n"
+  // A new fiber's first switch 'returns' here with the fiber in r4.
+  ".global tg_ctx_start\n.type tg_ctx_start, %function\ntg_ctx_start:\n"
+  "  mov r0, r4\n"
+  "  bl tg_fiber_run\n"
+  "  udf #0\n"
+  ".size tg_ctx_start, .-tg_ctx_start\n"
+#ifdef __thumb__
+  ".thumb\n"
+#endif
+);
+void tg_ctx_start(void);
+
+struct TgFiber {
+  void* sp;
+  void* caller_sp;
+  void* stack;
+  TgFiberFn* fn;
+  void* arg;
+  bool done;
+};
+
+static TgFiber* g_current;
+
+void tg_fiber_run(TgFiber* f);
+void tg_fiber_run(TgFiber* f) {
+  f->fn(f->arg);
+  f->done = true;
+  for(;;) tg_ctx_switch(&f->sp, f->caller_sp);
+}
+
+TgFiber* tg_fiber_create(TgFiberFn* fn, void* arg, size_t stack_size) {
+  TgFiber* f = calloc(1, sizeof *f);
+  f->fn = fn;
+  f->arg = arg;
+  f->stack = malloc(stack_size);
+  // The initial frame, as tg_ctx_switch would have saved it: d8-d15, a gap, r4-r11, lr
+  // (26 words; the stack is 8-byte aligned after it).
+  uintptr_t top = ((uintptr_t) f->stack + stack_size) & ~(uintptr_t) 15;
+  void** frame = (void**) (top - 26 * sizeof(void*));
+  for(int i = 0; i < 26; i++) frame[i] = NULL;
+  frame[17] = f;                    // r4
+  frame[25] = (void*) tg_ctx_start; // lr
   f->sp = frame;
   return f;
 }

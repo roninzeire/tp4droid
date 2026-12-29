@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tagline">CORRIDA 16 BITS</string>
-    <string name="made_by">Port para Android por <b>cricastrocoli</b></string>
+    <string name="made_by">por <b>cricastrocoli</b></string>
 
     <string name="credits_port">Port para Android por cricastrocoli, feito com auxílio de IA generativa (Claude Code, da Anthropic; revisão de código pelo DeepSeek).\nBaseado no Top Gear PC, o port para PC de Chris Bradshaw (thebradshaw), usado com a permissão dele.</string>
     <string name="credits_built_on_title">Feito com</string>
     <string name="credits_built_on">Top Gear PC, de Chris Bradshaw\nLakeSnes, de angelo-wf (MIT)\nSDL3 (zlib) · zlib · rcheevos, do RetroAchievements (MIT)</string>
+    <string name="credits_support_title">Apoio</string>
     <string name="credits_notice">Um projeto de fã, sem afiliação nem endosso da Kemco, da Gremlin Graphics ou da Nintendo. Top Gear é marca dos seus donos. É preciso ter a sua própria cópia do jogo (ROM); nenhuma vem incluída.</string>
     <string name="console_md">Mega Drive</string>
     <string name="credits_md_title">Top Gear 2 (Mega Drive)</string>
@@ -49,9 +50,16 @@
     <string name="on">Ligado</string>
     <string name="off">Desligado</string>
     <string name="setting_view">Visão em tela cheia</string>
-    <string name="setting_view_desc">Nas corridas de 1 jogador, a sua visão ocupa a tela toda em vez de dividi-la com a do computador. Estrada alta: a estrada ocupa mais dela.</string>
+    <string name="setting_view_desc">Nas corridas de 1 jogador, a sua visão ocupa a tela toda em vez de dividi-la com a do computador. Estrada alta: a estrada ocupa mais dela. Com o rival: a visão do computador fica numa faixa embaixo (Top Gear).</string>
     <string name="view_on">Ligada</string>
     <string name="view_tall">Estrada alta</string>
+    <string name="view_rival">Com o rival</string>
+    <string name="setting_tall">Estrada alta (Top Gear 2 e 3000)</string>
+    <string name="setting_tall_desc">Nas corridas de 1 jogador, a estrada fica duas vezes mais alta, como se vista de cima, e você enxerga melhor o que vem pela frente.</string>
+    <string name="setting_fuel">Combustível infinito</string>
+    <string name="setting_fuel_desc">Nos três jogos de SNES, o seu carro não gasta combustível e não precisa parar para abastecer. Os outros carros gastam normalmente. As corridas feitas assim não contam para os melhores tempos nem para o carro fantasma.</string>
+    <string name="setting_fast">Avanço rápido</string>
+    <string name="setting_fast_desc">Segure R3 (o analógico direito apertado), ou o botão dele na tela, e o jogo corre este número de vezes mais rápido, útil em menus e aberturas. O botão pode ser trocado em Controles. Não vale nas corridas por Wi-Fi.</string>
     <string name="setting_ghost">Carro fantasma</string>
     <string name="setting_ghost_desc">Nas corridas de 1 jogador, a sua melhor corrida em cada pista volta como um carro transparente para você enfrentar.</string>
     <string name="setting_modern">Controles modernos</string>

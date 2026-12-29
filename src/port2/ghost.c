@@ -52,7 +52,7 @@ static void record(uint16_t c, uint16_t time) {
   if(finished) {
     g_recording = false;
     TgGhostLap* best = &tg_port_ghosts[g_course % TG_GHOST_COURSES];
-    if(g_count > 1 && (best->count == 0 || time < best->time)) {
+    if(g_count > 1 && !tg_port_infinite_fuel && (best->count == 0 || time < best->time)) {
       best->time = time;
       best->count = g_count;
       memcpy(best->samples, g_race, (size_t) g_count * sizeof(TgGhostSample));

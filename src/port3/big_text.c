@@ -14,6 +14,8 @@
 // big_char(): the two places to change for other text.
 
 #include <stddef.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "../port/port.h"
 
@@ -60,7 +62,9 @@ static bool big_char(TgRegs* r, uint32_t bank, uint8_t c, uint16_t* y) {
 }
 
 // Portuguese (tg_port_lang 1): the string at bank:X (EXIT on the controls screen), or a
-// default player name in RAM, as the translation says. None of them has an accent.
+// default player name in RAM, as the translation says. None of them has an accent. While a
+// name is typed its blinking cursor comes after it, as a '_': it is drawn after the
+// Portuguese too.
 static const char* lang_text(uint32_t bank, uint16_t x) {
   if(tg_port_lang != 1) return NULL;
   const char* pt = tg3_lang_text(bank | x);
@@ -69,7 +73,15 @@ static const char* lang_text(uint32_t bank, uint16_t x) {
   int n = 0;
   while(n < (int) sizeof name - 1 && (name[n] = (char) text_byte(bank, (uint16_t) (x + n))) != 0) n++;
   name[n] = 0;
-  return n < (int) sizeof name - 1 ? tg3_lang_name(name) : NULL;
+  if(n == 0 || n >= (int) sizeof name - 1) return NULL;
+  char last = name[n - 1];
+  if(last != '_') return tg3_lang_name(name);
+  name[n - 1] = 0;
+  pt = tg3_lang_name(name);
+  if(pt == NULL) return NULL;
+  static char with[24];
+  snprintf(with, sizeof with, "%s%c", pt, last);
+  return with;
 }
 
 void Tg3BigText(TgRegs* r) {

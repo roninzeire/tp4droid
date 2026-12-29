@@ -21,6 +21,18 @@
 // - Sprites move down with the ground line their object stands on (the game's sprite
 //   builder records it), so they keep their size and stay on the road.
 //
+// Tall road (Top Gear 2 and 3000's 1-player races, PPU_HILLS with ppu->tallScale 2; from Top Gear
+// PC 2.4.0): their view already fills the screen. The road from the player's car (ppu->tallAnchor,
+// which stays put) up to where it starts on level ground (ppu->tallRow) is drawn twice as tall, as
+// if from a higher camera; road beyond that (a hill ahead) keeps its height, and the nearest road,
+// below the car, goes off the bottom. The sky and scenery keep their size and move up with the
+// horizon; the HUD stays, and sprites move with the ground line their object stands on.
+//
+// Rival view (Top Gear's full view with ppu->rivalView; from Top Gear PC 2.4.0): the player's view
+// fills the top three quarters of the screen, and the computer rival's (the bottom view) stays in
+// the quarter below, with only the speed and position of its HUD. Both keep the original's road
+// angle: the player's has more sky above it, the rival's is cut from the top.
+//
 // Camera smoothing (ppu->camSmooth; from Top Gear PC 2.3.0): on hills the game moves the
 // horizon up and down in steps of a few rows. With it, the horizon goes on the screen part way
 // between its level place and where the game puts it (CAM_KEEP), and eases there over a few
@@ -64,7 +76,14 @@
 #define TALL_CAM_LEVEL 0.01f  // ... and the edge's level-ground place follows its average this fast
 #define TALL_SKY_FIRST 8  // the sky edge is looked for from this row down
 #define HUD_SPLIT 47     // full view: parts of the HUD centred below this row ...
-#define HUD_MOVE 116     // ... move down this far, and so do the race messages
+                         // ... move down (f->hudMove: the view's last row to the bottom of the
+                         // part of the screen it fills), and so do the race messages
+#define RIVAL_TOP 168    // rival view: the rival's view fills the rows from here down, the
+                         // player's those above, less ...
+#define RIVAL_GAP 2      // ... a dark gap this tall between them
+#define RIVAL_SPEED_ROW 15  // the rival's speedometer: its box, from this row of the view ...
+#define RIVAL_SPEED_X 184   // ... and this column on (its bar is above and left of it) ...
+#define RIVAL_SPEED_TOP 3   // ... goes to this row of the rival's quarter
 #define HUD_LEFT ppu->hudLeft    // widescreen: parts of the HUD centred left of this move left ...
 #define HUD_RIGHT ppu->hudRight  // ... and from this one on, right (64 and 160; Top Gear 3000 100, 152)
 #define HUD_GAP 6        // HUD pixels this close together are one part (a word, the map)
@@ -76,6 +95,10 @@ typedef struct PpuFullView {
   int horizon;     // the first row of road, this frame
   int outHorizon;  // where it is on the screen
   int off;         // the view's first row: 0 for the top view, VIEW_STEP for the bottom one
+  int outTop, outBottom;  // the screen rows it fills (all of them, but for the rival view)
+  int hudMove;     // how far the HUD's low parts move down
+  int split;       // the first row the helper draws (composeFullLines)
+  bool rival;      // rival view: the rival's view is being composed
   float scale;     // how much taller the road is drawn
   float outRoad;   // where ROAD_ROW is on the screen
   int skyRows;     // how many rows of scenery carry on above the top of the view
@@ -97,7 +120,7 @@ typedef struct PpuFullView {
   // Camera smoothing: where each view's horizon (and the smoothed hills') is on the screen, now
   // and a frame ago.
   float cam[2][2], tallCam[2];
-  bool haveCam[2], haveTallCam;
+  bool haveCam[2], haveTallCam, haveTallEdge;
   int tallCamH;      // the sky edge the smoothed hills last followed ...
   float tallCamS;    // ... how much taller the near road was drawn ...
   float tallCamLevel;  // ... and where the edge goes on average
@@ -231,7 +254,7 @@ static float tallUnmap(PpuFullView* f, int y) {
   return a - (e <= f->tallD0 * f->tallS ? e / f->tallS : f->tallD0 + (e - f->tallD0 * f->tallS));
 }
 
-// Where a row of the top view goes on the screen.
+// Where a row of the view goes, from the top of the rows it fills (f->outTop).
 static float mapRow(PpuFullView* f, float row) {
   if(f->soloShift) return row + f->soloShift;
   if(f->tall) return tallMap(f, row);
@@ -242,7 +265,7 @@ static float mapRow(PpuFullView* f, float row) {
 // Where a row of the screen as the game drew it goes (in the view being composed).
 int ppu_fullMapRow(Ppu* ppu, int row) {
   if(ppu->viewLow) return row - ppu->full->off + VIEW_STEP;
-  return (int) floorf(mapRow(ppu->full, (float) (row - ppu->full->off)) + 0.5f);
+  return ppu->full->outTop + (int) floorf(mapRow(ppu->full, (float) (row - ppu->full->off)) + 0.5f);
 }
 
 int ppu_fullViewOff(Ppu* ppu) { return ppu->full ? ppu->full->off : 0; }
@@ -323,7 +346,7 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
   static int32_t hidden[SCREEN_LINES][256];  // by a window (ppu_hudWindows)
   static int16_t dx[HUD_PARTS + 128], dy[HUD_PARTS + 128];
   int n = 0, rows = last - first + 1;
-  int outFirst = full ? 0 : first, outLast = full ? SCREEN_LINES - 1 : last;
+  int outFirst = full ? f->outTop : first, outLast = full ? f->outBottom : last;
   for(int y = outFirst; y <= outLast; y++) {
     int32_t* out = f->hudSrc + (size_t) y * PPU_LINE_BUF;
     for(int x = 0; x < PPU_LINE_BUF; x++) out[x] = -1;
@@ -455,7 +478,7 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
     if(box[i].y0 < q->y0) q->y0 = box[i].y0;
     if(box[i].y1 > q->y1) q->y1 = box[i].y1;
   }
-  int map = -1, lowLeft = SCREEN_LINES;
+  int map = -1, lowLeft = SCREEN_LINES, speedBox = -1;
   for(int p = 0; p < total; p++) {
     if(!isRoot[p]) continue;
     const HudBox* q = &part[p];
@@ -499,13 +522,23 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
       }
       continue;
     }
+    if(f->rival) {
+      // Of the rival's HUD, only the speed (the speedometer's box, the top right part, without
+      // its bar) at the top, and the position (a short part low on the right) at the bottom.
+      if(hasBg[p] && cx >= HUD_RIGHT && q->y0 - f->off < VIEW_TOP + 8) {
+        speedBox = p;
+        dy[p] = RIVAL_SPEED_TOP - RIVAL_SPEED_ROW;
+      } else if(hasBg[p] && cx >= HUD_RIGHT && cy >= HUD_SPLIT && h < 20) dy[p] = (int16_t) f->hudMove;
+      else dy[p] = 2 * SCREEN_LINES;
+      continue;
+    }
     // Race messages (the middle): Top Gear keeps them over the same part of the road as
     // in the half-height view, above the car; the others move them down.
     if(cx >= HUD_LEFT && cx < HUD_RIGHT)
-      dy[p] = ppu->hudMsgScaled ? (int16_t) ((int) floorf(mapRow(f, (float) cy) + 0.5f) - cy) : HUD_MOVE;
-    else if(cy >= HUD_SPLIT) dy[p] = HUD_MOVE;
+      dy[p] = ppu->hudMsgScaled ? (int16_t) ((int) floorf(mapRow(f, (float) cy) + 0.5f) - cy) : (int16_t) f->hudMove;
+    else if(cy >= HUD_SPLIT) dy[p] = (int16_t) f->hudMove;
     if(cx < HUD_LEFT && dy[p] == 0 && h >= 16 && (map < 0 || h > part[map].y1 - part[map].y0 + 1)) map = p;
-    if(cx < HUD_LEFT && dy[p] == HUD_MOVE && q->y0 - f->off < lowLeft) lowLeft = q->y0 - f->off;
+    if(cx < HUD_LEFT && dy[p] == f->hudMove && q->y0 - f->off < lowLeft) lowLeft = q->y0 - f->off;
   }
   if(full && HUD_LEFT > 64) {
     // Top Gear 3000's course map changes colour where the car has been: the HUD layer has a gap
@@ -524,7 +557,7 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
       }
     }
   }
-  if(map >= 0 && lowLeft < SCREEN_LINES && !ppu->hudMapTop) dy[map] = (int16_t) (lowLeft + HUD_MOVE - 6 - (part[map].y1 - f->off));
+  if(map >= 0 && lowLeft < SCREEN_LINES && !ppu->hudMapTop) dy[map] = (int16_t) (lowLeft + f->hudMove - 6 - (part[map].y1 - f->off));
   if(m != 0 && HUD_LEFT > 64) {
     // Top Gear 3000's middle starts inside its longest message ("L+R TO QUIT"): a word that
     // close to one in the middle, on the same rows, stays with it.
@@ -555,7 +588,7 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
       }
     }
   }
-  if(full && ppu->hudSpeedBottom) {
+  if(full && ppu->hudSpeedBottom && !f->rival) {
     // The speedometer and timer (the right's top parts) go to the bottom right; the
     // position and fuel gauge move up to make room for them.
     int t0 = SCREEN_LINES, t1 = -1, b1 = -1;
@@ -581,10 +614,12 @@ static void layoutHud(Ppu* ppu, PpuFullView* f, int first, int last, int m, bool
     int r = first + k;
     for(int j = rowStart[k]; j < rowStart[k + 1]; j++) {
       int p = hudRoot(parent, j);
-      int y = (full ? r - f->off : r) + dy[p];
-      if(y < 0 || y >= SCREEN_LINES) continue;
+      if(p == speedBox && r - f->off < RIVAL_SPEED_ROW) continue;
+      int y = (full ? r - f->off + f->outTop : r) + dy[p];
+      if(y < (full ? outFirst : 0) || y > (full ? outLast : SCREEN_LINES - 1)) continue;
       int32_t* out = f->hudSrc + (size_t) y * PPU_LINE_BUF;
       for(int x = box[j].x0; x <= box[j].x1; x++) {
+        if(p == speedBox && x < RIVAL_SPEED_X) continue;
         int ox = x + dx[p];
         if(opaque[k][x] && ox >= -PPU_WIDE_MAX && ox < 256 + PPU_WIDE_MAX) out[PPU_OBJX(ox)] = r << 9 | x | hidden[k][x];
       }
@@ -709,7 +744,7 @@ static void finishLine(Ppu* ppu, PpuFullView* f, int y) {
       shift = ppu_fullMapRow(ppu, g) - g;
       if(oy >= 224) oy -= 256;  // the part above the top of the view
     } else if(oy < 224 && i < 128) {
-      shift = f->objDy[o != 0][i] - o;
+      shift = f->objDy[o != 0][i] + f->outTop - o;
     }
     ppu->objShift[i] = (int16_t) shift;
     if(shift) {
@@ -762,9 +797,10 @@ static void composeLine(Ppu* ppu, PpuFullView* f, int y) {
     return;
   }
   float src;
-  bool road = y >= f->outHorizon;
-  if(road) src = ROAD_ROW + (y - f->outRoad) / f->scale;
-  else src = (float) (y - (f->outHorizon - f->horizon));
+  int ly = y - f->outTop;  // the row in the part of the screen the view fills
+  bool road = ly >= f->outHorizon;
+  if(road) src = ROAD_ROW + (ly - f->outRoad) / f->scale;
+  else src = (float) (ly - (f->outHorizon - f->horizon));
   int a = (int) floorf(src);
   float t = src - a;
   if(a >= VIEW_LINES - 1) {
@@ -853,7 +889,7 @@ static void composeLine(Ppu* ppu, PpuFullView* f, int y) {
   // Top Gear: the scenery's last row, where the game gives it no colours either (the
   // horizon, or between a hill and the grass), repeats the line above. (Not the first line
   // of the helper's half, whose line above isn't drawn yet.)
-  if(dark && y > 0 && y != SCREEN_LINES / 2 && y <= f->outHorizon + 4 && lineBlack(ppu, y + 1)) repeatAbove(ppu, f, y + 1);
+  if(dark && ly > 0 && y != f->split && ly <= f->outHorizon + 4 && lineBlack(ppu, y + 1)) repeatAbove(ppu, f, y + 1);
 }
 
 // The view composed from here on, and its horizon: the first row where the road's rows
@@ -873,8 +909,14 @@ static float smoothCam(PpuFullView* f, float cam[2], bool* have, float level, fl
   return cam[0];
 }
 
-static void setView(Ppu* ppu, PpuFullView* f, int off) {
+// The view starting at row off, into the screen rows top..bottom, its road drawn scale times as
+// tall. crop: the road never changes height, and the view is cut from the top when it doesn't fit.
+static void setView(Ppu* ppu, PpuFullView* f, int off, int top, int bottom, float scale, bool crop) {
   f->off = off;
+  f->outTop = top;
+  f->outBottom = bottom;
+  int last = bottom - top;  // the last row, from the top of those rows
+  f->hudMove = last - (VIEW_LINES - 1);
   if(ppu->viewLow) {
     int view = off != 0, row = off + VIEW_TOP;
     if(!lowSky(f, row)) return;
@@ -884,8 +926,8 @@ static void setView(Ppu* ppu, PpuFullView* f, int off) {
     f->skyBg3Row[view] = lowRow(f, row);
     return;
   }
-  f->scale = ppu->roadScale > 0 ? ppu->roadScale : 1.3f;
-  f->outRoad = SCREEN_LINES - 1 - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
+  f->scale = scale;
+  f->outRoad = last - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
   float level = f->outRoad;  // the horizon's place on level ground
   f->horizon = VIEW_LINES - 1;
   for(int row = VIEW_TOP + 2; row < VIEW_LINES; row++) {
@@ -928,15 +970,15 @@ static void setView(Ppu* ppu, PpuFullView* f, int off) {
     // Top Gear 2's road is in the scenery's layer, so all the road layer tells is whether the
     // city is behind it: then the view is drawn as tall as the screen, and without it (the
     // start, the tunnels) at its own size with sky above. It goes gently from one to the other.
-    level = SCREEN_LINES - 1 - (VIEW_LINES - 1 - VIEW_TOP);
+    level = last - (VIEW_LINES - 1 - VIEW_TOP);
     float to = f->horizon == VIEW_LINES - 1 ? 1 : 0, at = f->hillGap[view];
     if(!f->haveGap[view]) at = to;
     else if(!f->interpolating) at = to > at ? fminf(at + 0.04f, to) : fmaxf(at - 0.04f, to);
     f->hillGap[view] = at;
     f->haveGap[view] = true;
     f->horizon = VIEW_TOP;
-    f->scale = (SCREEN_LINES - 1 - level * at) / (VIEW_LINES - 1 - VIEW_TOP);
-    f->outRoad = SCREEN_LINES - 1 - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
+    f->scale = (last - level * at) / (VIEW_LINES - 1 - VIEW_TOP);
+    f->outRoad = last - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
   }
   float t = ppu->hudStay ? 1 : (float) (f->horizon - (ROAD_ROW - HILL_ROWS)) / HILL_ROWS;
   if(t < 0) t = 0;
@@ -945,16 +987,16 @@ static void setView(Ppu* ppu, PpuFullView* f, int off) {
     if(t > f->hillGap[view] + 0.04f) t = f->hillGap[view] + 0.04f;
     if(!f->interpolating) f->hillGap[view] = t;
   }
-  if(t < 1) {
+  if(t < 1 && !crop) {
     float gap = f->outRoad - (ROAD_ROW - VIEW_TOP);  // on level ground
-    float top = gap * t + (f->horizon - VIEW_TOP);
-    f->scale = (SCREEN_LINES - 1 - top) / (VIEW_LINES - 1 - f->horizon);
-    f->outRoad = SCREEN_LINES - 1 - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
+    float sky = gap * t + (f->horizon - VIEW_TOP);
+    f->scale = (last - sky) / (VIEW_LINES - 1 - f->horizon);
+    f->outRoad = last - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
   }
-  if(ppu->camSmooth && f->horizon < VIEW_LINES - 1) {
+  if(ppu->camSmooth && !crop && f->horizon < VIEW_LINES - 1) {
     // The road from the horizon to the bottom of the view fills the rows below where the
     // smoothed horizon goes (drawn between half and four times as tall as the game drew it).
-    int rows = VIEW_LINES - 1 - f->horizon, last = SCREEN_LINES - 1;
+    int rows = VIEW_LINES - 1 - f->horizon;
     float raw = f->outRoad + (f->horizon - ROAD_ROW) * f->scale, c = raw;
     if(f->skySeen[view]) {
       c = smoothCam(f, f->cam[view], &f->haveCam[view], level, raw);
@@ -970,7 +1012,7 @@ static void setView(Ppu* ppu, PpuFullView* f, int off) {
     f->scale = (last - c) / rows;
     f->outRoad = last - (VIEW_LINES - 1 - ROAD_ROW) * f->scale;
   }
-  if(!ppu->hudStay && !ppu->camSmooth) {
+  if(!ppu->hudStay && !ppu->camSmooth && !crop) {
     // Top Gear: a picture in between has the horizon, and the scenery over it, on its way
     // between the two frames' places (from its own, the gap above would open a step further,
     // ahead of the next frame, and the scenery's place over the road wouldn't be the road's).
@@ -980,7 +1022,7 @@ static void setView(Ppu* ppu, PpuFullView* f, int off) {
       f->horAt[view][0] = raw;
       f->haveHorAt[view] = true;
     } else if(f->haveHorAt[view] && f->horizon < VIEW_LINES - 1 && fabsf(f->horAt[view][0] - f->horAt[view][1]) < HILL_ROWS) {
-      int rows = VIEW_LINES - 1 - f->horizon, last = SCREEN_LINES - 1;
+      int rows = VIEW_LINES - 1 - f->horizon;
       float c = f->horAt[view][1] + (f->horAt[view][0] - f->horAt[view][1]) * f->between;
       if(c < last - rows * 4.0f) c = last - rows * 4.0f;
       if(c > last - rows * 0.5f) c = last - rows * 0.5f;
@@ -1654,27 +1696,29 @@ static bool helperStart(void) {
 }
 #endif
 
-// The full-screen view's lines, on two cores when it can.
+// The view's lines (f->outTop to f->outBottom), on two cores when it can.
 static void composeFullLines(Ppu* ppu, PpuFullView* f, int m) {
+  int first = f->outTop, last = f->outBottom + 1;
+  f->split = (first + last) / 2;
 #ifdef PPU_HELPER
   if(ppu_parallel && helperStart()) {
-    int split = SCREEN_LINES / 2;
+    int split = f->split;
     copyPpu(helper.ppu, ppu);
     pthread_mutex_lock(&helper.lock);
     helper.f = f;
     helper.first = split;
-    helper.last = SCREEN_LINES;
+    helper.last = last;
     helper.m = m;
     helper.state = 1;
     pthread_cond_signal(&helper.go);
     pthread_mutex_unlock(&helper.lock);
-    helperLines(ppu, f, 0, split, m);
+    helperLines(ppu, f, first, split, m);
     pthread_mutex_lock(&helper.lock);
     while(helper.state != 2) pthread_cond_wait(&helper.done, &helper.lock);
     helper.state = 0;
     pthread_mutex_unlock(&helper.lock);
     if(m == 0) {
-      for(int y = split; y < SCREEN_LINES; y++) {
+      for(int y = split; y < last; y++) {
         size_t row = (size_t) (y + (ppu->evenFrame ? 0 : 239)) * 2048;
         memcpy(ppu->pixelBuffer + row, helper.ppu->pixelBuffer + row, 2048);
       }
@@ -1684,10 +1728,7 @@ static void composeFullLines(Ppu* ppu, PpuFullView* f, int m) {
     return;
   }
 #endif
-  for(int y = 0; y < SCREEN_LINES; y++) {
-    ppu->lineOut = m > 0 ? ppu->wideBuffer + (size_t) y * (256 + 2 * m) : NULL;
-    composeLine(ppu, f, y);
-  }
+  helperLines(ppu, f, first, last, m);
 }
 
 // PPU_SOLO: the other player's view, as the game draws it but without its HUD (too small to
@@ -1800,27 +1841,42 @@ static void composeHills(Ppu* ppu, PpuFullView* f, int m) {
       break;
     }
   }
-  int edge = tallSkyEdge(ppu, f);
+  int edge = tallSkyEdge(ppu, f), shown = 0;
+  if(ppu->tallScale > 1 && !f->interpolating) {
+    // Tall road: over a crest with more road beyond it, the dip between them has rows that scroll
+    // alike in some frames and not in others, so the horizon above would go from the crest to the
+    // far road and back, and the scenery up and down with it. The far road is the horizon: the
+    // furthest group of rows that scroll differently, below the sky.
+    int run = 0;
+    for(int r = h - 1; r > edge + 2 && r > TALL_SKY_FIRST; r--) {
+      run = tallScrollChanges(ppu, f, r) ? run + 1 : 0;
+      if(run >= 2) h = r;
+    }
+    // Never above the sky's edge, where rain, snow and the scenery can take it.
+    if(edge > 0 && h < edge) h = edge;
+  }
   if(f->interpolating) {
     // In between, rows that jump (the horizon's) are one frame's or the other's (blendLerp), and
     // those beside it are blended: looked for there, the edge would be a row or two off.
-    int shown = f->between < 0.5f;
+    shown = f->between < 0.5f;
     edge = f->tallEdge[shown];
     h = f->tallRoad[shown];
   } else {
-    f->tallEdge[1] = f->haveTallCam ? f->tallEdge[0] : edge;
-    f->tallRoad[1] = f->haveTallCam ? f->tallRoad[0] : h;
+    bool before = ppu->camSmooth ? f->haveTallCam : f->haveTallEdge;
+    f->haveTallEdge = true;
+    f->tallEdge[1] = before ? f->tallEdge[0] : edge;
+    f->tallRoad[1] = before ? f->tallRoad[0] : h;
     f->tallEdge[0] = edge;
     f->tallRoad[0] = h;
   }
   f->tall = true;
   f->tallH = h;
-  f->tallS = 1.0f;
+  f->tallS = ppu->tallScale;
   f->tallA = ppu->tallAnchor;
   f->tallD0 = (float) (ppu->tallAnchor - ppu->tallRow);
   f->tallOutH = 0;
-  float raw = tallMap(f, (float) h);
-  {
+  float raw = tallMap(f, (float) h), s0 = f->tallS;
+  if(ppu->camSmooth) {
     // The horizon the road finds above jumps between a crest and the
     // road beyond it, and rain or snow (no scenery) can take it to the top: the camera
     // follows the sky's lower edge instead, the first row down from the top where the
@@ -1830,16 +1886,17 @@ static void composeHills(Ppu* ppu, PpuFullView* f, int m) {
     // the far road, the scenery and the sky move with it.
     float d = f->tallA - h;
     float near = d > f->tallD0 ? f->tallD0 : d;  // rows of road the height change applies to
-    float sc = f->haveTallCam ? f->tallCamS : 1;
+    float sc = f->haveTallCam ? f->tallCamS : s0;
     if(edge > 0 && near >= 8 && (!f->haveTallCam || abs(edge - f->tallCamH) <= TALL_CAM_JUMP)) {
-      if(!f->haveTallCam) f->tallCamLevel = (float) edge;
+      float onScreen = edge + near * (1 - s0);  // where the picture without it has the edge
+      if(!f->haveTallCam) f->tallCamLevel = onScreen;
       // Its place on level ground: where it has been on average lately.
-      if(!f->interpolating) f->tallCamLevel += (edge - f->tallCamLevel) * TALL_CAM_LEVEL;
-      float c = smoothCam(f, f->tallCam, &f->haveTallCam, f->tallCamLevel, (float) edge);
+      if(!f->interpolating) f->tallCamLevel += (onScreen - f->tallCamLevel) * TALL_CAM_LEVEL;
+      float c = smoothCam(f, f->tallCam, &f->haveTallCam, f->tallCamLevel, onScreen);
       if(c > edge + TALL_CAM_GAP) c = (float) (edge + TALL_CAM_GAP);  // little sky to make up above the game's
       sc = 1 - (c - edge) / near;
-      if(sc < 0.5f) sc = 0.5f;
-      if(sc > 2.0f) sc = 2.0f;
+      if(sc < s0 * 0.5f) sc = s0 * 0.5f;
+      if(sc > s0 * 2.0f) sc = s0 * 2.0f;
       if(!f->interpolating) {
         f->tallCamH = edge;
         f->tallCamS = sc;
@@ -1853,8 +1910,17 @@ static void composeHills(Ppu* ppu, PpuFullView* f, int m) {
   // one's, so what moves them is too: worked out from the edge at that same point.
   float away = f->interpolating ? lerpf((float) f->tallEdge[1], (float) f->tallEdge[0], f->between) - edge : 0;
   if(away < -16 || away > 16) away = 0;
-  int skyMove = (int) floorf(raw - h - away + 0.5f);
-  f->off = 0;
+  float move = raw - h - away;
+  if(f->interpolating && !ppu->camSmooth) {
+    // Tall road alone: how far the sky moves goes from the last frame's to this one's.
+    away = 0;
+    float other = tallMap(f, (float) f->tallRoad[!shown]) - f->tallRoad[!shown];
+    if(fabsf(other - move) <= 16) move += (other - move) * (shown ? f->between : 1 - f->between);
+    else move = raw - h;
+  }
+  int skyMove = (int) floorf(move + 0.5f);
+  f->off = f->outTop = 0;
+  f->outBottom = last;
   // The HUD keeps its place (widescreen moves its sides out).
   useVram(ppu, f, true);
   layoutHud(ppu, f, 0, VIEW_STEP - 1, m, false, 0);
@@ -2001,6 +2067,68 @@ static void composeHills(Ppu* ppu, PpuFullView* f, int m) {
   ppu->lineOut = NULL;
 }
 
+// How much taller the full view draws the road.
+static float roadScale(const Ppu* ppu) { return ppu->roadScale > 0 ? ppu->roadScale : 1.3f; }
+
+// Row src of the screen as the game drew it, drawn at screen row y (its sprites moved with it).
+static void copyLine(Ppu* ppu, PpuFullView* f, int src, int y) {
+  loadState(ppu, lineState(f, src));
+  for(int i = 0; i < ppu_objCount(ppu); i++) {
+    int oy = ppu->oam[i * 2] >> 8;
+    ppu->objShift[i] = 0;
+    if(oy >= 224) continue;  // hidden, or partly above the top
+    int ny = oy + y - src;
+    ppu->objShift[i] = (int16_t) (y - src);
+    ppu->oam[i * 2] = (uint16_t) ((ppu->oam[i * 2] & 0xff) | ((ny >= 0 && ny < 224 ? ny : 0xf0) << 8));
+  }
+  for(int l = 0; l < 4; l++) ppu->bgLayer[l].vScroll = (uint16_t) ((ppu->bgLayer[l].vScroll + src - y) & 0x3ff);
+  ppu_runLine(ppu, y + 1);
+}
+
+// The rival view: the player's view over the top three quarters, the rival's below.
+static void composeRival(Ppu* ppu, PpuFullView* f, uint8_t flags, int m) {
+  int w = 256 + 2 * m;
+  ppu->lineLeft = (int16_t) -m;
+  ppu->lineRight = (int16_t) (256 + m);
+  ppu->hudMargin = (int16_t) m;
+  useVram(ppu, f, true);
+  f->rival = false;
+  setView(ppu, f, 0, 0, RIVAL_TOP - RIVAL_GAP - 1, 1.0f, false);
+  layoutHud(ppu, f, VIEW_TOP, VIEW_LINES - 1, m, true, 0);
+  composeFullLines(ppu, f, m);
+  for(int y = RIVAL_TOP - RIVAL_GAP; y < RIVAL_TOP; y++) {  // the gap
+    ppu->lineOut = m > 0 ? ppu->wideBuffer + (size_t) y * w : NULL;
+    loadState(ppu, lineState(f, VIEW_LINES));
+    ppu->forcedBlank = true;
+    ppu_runLine(ppu, y + 1);
+  }
+  useVram(ppu, f, false);
+  if(flags & PPU_PIT_BOTTOM) {
+    // In the pits: the middle of the pit scene as it is.
+    int from = VIEW_STEP + VIEW_TOP + (VIEW_LINES - VIEW_TOP - (SCREEN_LINES - RIVAL_TOP)) / 2;
+    for(int y = RIVAL_TOP; y < SCREEN_LINES; y++) {
+      ppu->lineOut = m > 0 ? ppu->wideBuffer + (size_t) y * w : NULL;
+      copyLine(ppu, f, from + y - RIVAL_TOP, y);
+      for(int x = 0; x < m; x++) ppu->lineOut[x] = ppu->lineOut[w - 1 - x] = 0;
+    }
+  } else {
+    f->rival = true;
+    setView(ppu, f, VIEW_STEP, RIVAL_TOP, SCREEN_LINES - 1, 1.0f, true);
+    layoutHud(ppu, f, VIEW_STEP + VIEW_TOP, VIEW_STEP + VIEW_LINES - 1, m, true, 1);
+    composeFullLines(ppu, f, m);
+    f->rival = false;
+  }
+  f->off = f->outTop = 0;
+  f->outBottom = SCREEN_LINES - 1;
+  ppu->fullComposing = false;
+  ppu->lineLeft = 0;
+  ppu->lineRight = 256;
+  ppu->hudMargin = 0;
+  ppu->lineOut = NULL;
+  useVram(ppu, f, false);
+  loadState(ppu, f->live);
+}
+
 static void composeFrame(Ppu* ppu, PpuFullView* f, uint8_t flags, int m) {
   bool side = (flags & PPU_SIDE_BY_SIDE) && m > 0;
   bool full = (flags & PPU_FULL_VIEW) || side;
@@ -2024,7 +2152,8 @@ static void composeFrame(Ppu* ppu, PpuFullView* f, uint8_t flags, int m) {
     ppu->hudMargin = (int16_t) (half / 2 - 128);
     for(int v = 0; v < 2; v++) {
       useVram(ppu, f, v == 0);
-      setView(ppu, f, v * VIEW_STEP);
+      setView(ppu, f, v * VIEW_STEP, 0, SCREEN_LINES - 1, roadScale(ppu), false);
+      f->split = SCREEN_LINES / 2;
       layoutHud(ppu, f, v * VIEW_STEP + VIEW_TOP, v * VIEW_STEP + VIEW_LINES - 1, ppu->hudMargin, true, v);
       for(int y = 0; y < SCREEN_LINES; y++) {
         ppu->lineOut = ppu->wideBuffer + (size_t) y * w + v * (w - half);
@@ -2045,10 +2174,14 @@ static void composeFrame(Ppu* ppu, PpuFullView* f, uint8_t flags, int m) {
     loadState(ppu, f->live);
     return;
   }
+  if(full && ppu->rivalView && !solo) {
+    composeRival(ppu, f, flags, m);
+    return;
+  }
   if(full) {
     int off = bottom ? VIEW_STEP : 0;
     useVram(ppu, f, !bottom);
-    setView(ppu, f, off);
+    setView(ppu, f, off, 0, SCREEN_LINES - 1, roadScale(ppu), false);
     layoutHud(ppu, f, off + VIEW_TOP, off + VIEW_LINES - 1, m, true, bottom);
   } else if(m > 0) {
     useVram(ppu, f, true);
@@ -2288,7 +2421,7 @@ void ppu_fullCompose(Ppu* ppu) {
     if(ppu->wideBuffer == NULL) return;
   }
   bool all = f != NULL && (flags & PPU_RACE_FRAME);
-  int need = (flags & PPU_FULL_VIEW) && !(flags & PPU_SOLO) && m == 0 ? VIEW_LINES : SCREEN_LINES;
+  int need = (flags & PPU_FULL_VIEW) && !(flags & PPU_SOLO) && !ppu->rivalView && m == 0 ? VIEW_LINES : SCREEN_LINES;
   for(int i = 0; all && i < need; i++) all = f->got[i];
   bool got[SCREEN_LINES] = {false};
   if(f != NULL) {
@@ -2317,7 +2450,7 @@ void ppu_fullCompose(Ppu* ppu) {
       // Camera smoothing starts afresh after a while away from the race (not for a frame or
       // two the game skips).
       if(f->camIdle < 30) f->camIdle++;
-      else f->haveCam[0] = f->haveCam[1] = f->haveTallCam = f->skySeen[0] = f->skySeen[1] = f->haveSkyColour[0] = f->haveSkyColour[1] = f->haveGap[0] = f->haveGap[1] = false;
+      else f->haveCam[0] = f->haveCam[1] = f->haveTallCam = f->haveTallEdge = f->skySeen[0] = f->skySeen[1] = f->haveSkyColour[0] = f->haveSkyColour[1] = f->haveGap[0] = f->haveGap[1] = false;
     }
     if(m > 0) pillarbox(ppu);
     return;

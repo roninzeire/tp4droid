@@ -1,3 +1,4 @@
+#include "safe_file.h"
 #include "game.h"
 #include "apu.h"
 
@@ -21,6 +22,7 @@ struct TgGame {
   TgLockstep* lockstep;
   bool tg2;  // Top Gear 2
   bool tg3;  // Top Gear 3000
+  bool tallRoad, camSmooth;  // Top Gear 2 and 3000: both redraw the hills (updateHills)
   MdMusic* md;  // Top Gear 2 with the Mega Drive game's music (or NULL)
   int mdRate;   // the rate tg_game_get_samples is asked for
   MdTg2* mdg;   // the Mega Drive Top Gear 2: the whole game on our Mega Drive (no SNES then)
@@ -92,7 +94,15 @@ int tg_game_save_state(TgGame* game, uint8_t* data) {
 
 bool tg_game_load_state(TgGame* game, uint8_t* data, int size) {
   if(game->mdg) return md_tg2_load_state(game->mdg, data, size);
-  if(!snes_loadState(game->snes, data, size)) return false;
+  // A damaged state is only known to be so once it is partly in: the machine as it was goes back.
+  int was = snes_saveState(game->snes, NULL);
+  uint8_t* before = malloc((size_t) was);
+  if(before == NULL) return false;
+  snes_saveState(game->snes, before);
+  bool ok = snes_loadState(game->snes, data, size);
+  if(!ok) snes_loadState(game->snes, before, was);
+  free(before);
+  if(!ok) return false;
   tg_lockstep_reset(game->lockstep);
   return true;
 }
@@ -369,16 +379,15 @@ uint8_t tg_game_race_view(const TgGame* game) {
 }
 bool tg_game_interp(TgGame* game, float t) { return game->mdg ? md_tg2_between(game->mdg, t) : ppu_interpCompose(game->snes->ppu, t); }
 
-void tg_game_set_tall_road(TgGame* game, bool on) { if(game->snes) game->snes->ppu->roadScale = on ? 2.0f : 0; }
-
 static void updateFlags(TgGame* game);
 
-void tg_game_set_camera_smoothing(TgGame* game, bool on) {
-  if(game->mdg) return;
+// Top Gear 2 and 3000's 1-player race drawn again with its road taller or shorter
+// (ppu_full.c, composeHills), for the tall road and for camera smoothing.
+static void updateHills(TgGame* game) {
   Ppu* ppu = game->snes->ppu;
-  bool hills = on && (game->tg2 || game->tg3);
-  if(on == ppu->camSmooth && hills == tg_port_smooth_hills) return;
-  ppu->camSmooth = on;
+  ppu->tallScale = game->tallRoad ? 2.0f : 1.0f;
+  bool hills = (game->tallRoad || game->camSmooth) && (game->tg2 || game->tg3);
+  if(hills == tg_port_smooth_hills) return;
   tg_port_smooth_hills = hills;
   // Where each game's road starts on level ground, and the line its car stands on.
   ppu->tallRow = (int16_t) (game->tg3 ? 171 : 164);
@@ -386,6 +395,32 @@ void tg_game_set_camera_smoothing(TgGame* game, bool on) {
   ppu->objGroundOrder = game->tg3;  // its objects carry their place in the list
   updateRedraw(game);
   updateFlags(game);
+}
+
+void tg_game_set_tall_road(TgGame* game, bool on) {
+  if(game->mdg) return;
+  if(!game->tg2 && !game->tg3) {
+    game->snes->ppu->roadScale = on ? 2.0f : 0;
+    return;
+  }
+  game->tallRoad = on;
+  updateHills(game);
+}
+
+void tg_game_set_rival_view(TgGame* game, bool on) {
+  if(!game->mdg) game->snes->ppu->rivalView = on && !game->tg2 && !game->tg3;
+}
+
+void tg_game_set_infinite_fuel(TgGame* game, bool on) {
+  (void) game;
+  tg_port_infinite_fuel = on;
+}
+
+void tg_game_set_camera_smoothing(TgGame* game, bool on) {
+  if(game->mdg) return;
+  game->camSmooth = on;
+  game->snes->ppu->camSmooth = on;
+  updateHills(game);
 }
 
 void tg_game_set_hud_layout(TgGame* game, bool mapTop, bool speedBottom) {
@@ -446,12 +481,13 @@ bool tg_game_best_times_changed(TgGame* game) {
 // File: text, one "course frames" line per course with a time.
 bool tg_game_save_best_times(TgGame* game, const char* path) {
   (void) game;
-  FILE* f = fopen(path, "w");
-  if(f == NULL) return false;
+  TgSafeFile s;
+  if(!tg_safe_open(&s, path)) return false;
+  FILE* f = s.f;
   fputs("# Top Gear: best race time on each course (course number, then frames at 60 a second)\n", f);
   for(int c = 0; c < TG_BEST_COURSES; c++)
     if(tg_port_best[c] != 0) fprintf(f, "%d %u\n", c, (unsigned) tg_port_best[c]);
-  return fclose(f) == 0;
+  return tg_safe_close(&s, false);
 }
 
 bool tg_game_load_best_times(TgGame* game, const char* path) {
@@ -480,8 +516,9 @@ bool tg_game_ghosts_changed(TgGame* game) {
 // word, samples (5 little-endian words each; "TGGHOST1" files have 4, no section).
 bool tg_game_save_ghosts(TgGame* game, const char* path) {
   (void) game;
-  FILE* f = fopen(path, "wb");
-  if(f == NULL) return false;
+  TgSafeFile s;
+  if(!tg_safe_open(&s, path)) return false;
+  FILE* f = s.f;
   fwrite("TGGHOST2", 1, 8, f);
   for(int c = 0; c < TG_GHOST_COURSES; c++) {
     const TgGhostLap* l = &tg_port_ghosts[c];
@@ -489,15 +526,15 @@ bool tg_game_save_ghosts(TgGame* game, const char* path) {
     uint8_t h[5] = {(uint8_t) c, (uint8_t) l->time, (uint8_t) (l->time >> 8), (uint8_t) l->count, (uint8_t) (l->count >> 8)};
     fwrite(h, 1, 5, f);
     for(int i = 0; i < l->count; i++) {
-      const TgGhostSample* s = &l->samples[i];
-      uint16_t w[5] = {s->time, s->pos, s->side, s->kind, s->pos_hi};
+      const TgGhostSample* g = &l->samples[i];
+      uint16_t w[5] = {g->time, g->pos, g->side, g->kind, g->pos_hi};
       for(int k = 0; k < 5; k++) {
         uint8_t b[2] = {(uint8_t) w[k], (uint8_t) (w[k] >> 8)};
         fwrite(b, 1, 2, f);
       }
     }
   }
-  return fclose(f) == 0;
+  return tg_safe_close(&s, false);
 }
 
 bool tg_game_load_ghosts(TgGame* game, const char* path) {
@@ -512,7 +549,6 @@ bool tg_game_load_ghosts(TgGame* game, const char* path) {
     int c = h[0], count = h[3] | h[4] << 8;
     if(c >= TG_GHOST_COURSES || count > TG_GHOST_SAMPLES) { ok = false; break; }
     TgGhostLap* l = &tg_port_ghosts[c];
-    l->time = (uint16_t) (h[1] | h[2] << 8);
     for(int i = 0; i < count && ok; i++) {
       uint8_t b[10] = {0};
       ok = fread(b, 1, (size_t) words * 2, f) == (size_t) words * 2;
@@ -520,7 +556,8 @@ bool tg_game_load_ghosts(TgGame* game, const char* path) {
                                        (uint16_t) (b[4] | b[5] << 8), (uint16_t) (b[6] | b[7] << 8),
                                        (uint16_t) (b[8] | b[9] << 8)};
     }
-    l->count = ok ? count : 0;
+    l->count = ok ? count : 0;  // a lap cut short is left out
+    l->time = ok ? (uint16_t) (h[1] | h[2] << 8) : 0;
   }
   fclose(f);
   return ok;

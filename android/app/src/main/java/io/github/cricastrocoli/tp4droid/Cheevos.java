@@ -22,7 +22,6 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -91,10 +90,7 @@ final class Cheevos {
             if (!j.optBoolean("Success")) return j.optString("Error", "");
             String name = j.optString("User", user), token = j.optString("Token", "");
             if (token.isEmpty()) return "";
-            try (OutputStream o = new FileOutputStream(file(c))) {
-                o.write(("user " + name + "\ntoken " + token + "\n").getBytes(StandardCharsets.UTF_8));
-            }
-            return null;
+            return Prefs.writeWhole(file(c), ("user " + name + "\ntoken " + token + "\n").getBytes(StandardCharsets.UTF_8)) ? null : "";
         } catch (Exception e) {
             return "";
         }
@@ -148,7 +144,7 @@ final class Cheevos {
         int pointsUnlocked() { int n = 0; for (Ach a : list) if (a.unlocked) n += a.points; return n; }
     }
 
-    private static final Map<String, Integer> gameIds = new HashMap<>();
+    private static final Map<String, Integer> gameIds = new java.util.concurrent.ConcurrentHashMap<>();
 
     private static String md5(File f) throws Exception {
         MessageDigest md = MessageDigest.getInstance("MD5");
@@ -236,9 +232,11 @@ final class Cheevos {
                 if (!cache.exists()) {
                     HttpURLConnection h = (HttpURLConnection) new URL(MEDIA + "/Badge/" + key + ".png").openConnection();
                     h.setRequestProperty("User-Agent", userAgent(version(c)));
-                    try (InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(cache)) {
+                    try (InputStream in = h.getInputStream()) {
+                        ByteArrayOutputStream o = new ByteArrayOutputStream();
                         byte[] buf = new byte[8192];
                         for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+                        Prefs.writeWhole(cache, o.toByteArray());
                     } finally {
                         h.disconnect();
                     }
@@ -290,6 +288,7 @@ final class Cheevos {
             new Thread(() -> {
                 String error = login(a, u, p, ver);
                 a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.isDestroyed()) return;  // closed meanwhile
                     if (error == null) {
                         dialog.dismiss();
                         if (done != null) done.run();

@@ -103,6 +103,7 @@ public class GameActivity extends SDLActivity {
         menu = new GameMenu(this, new GameMenu.Listener() {
             public void set(String name, int value) {
                 nativeMenuSet(name, value);
+                if (name.equals("fast_forward") && touch != null) touch.setFast(value);
                 // High frame rate on or off (turning smooth motion off turns it off too).
                 if (name.equals("high_fps") || (name.equals("smooth") && value == 0))
                     requestRefreshRate(name.equals("high_fps") && value != 0);
@@ -126,6 +127,8 @@ public class GameActivity extends SDLActivity {
         touch = new TouchControls(this);
         touch.setMegaDrive(romPath != null && Roms.isMdFile(romPath));
         touch.setLayout(getIntent().getStringExtra(EXTRA_LAYOUT));
+        // (Never in a network race: the two devices go at one pace.)
+        if (getIntent().getStringExtra(EXTRA_NET) == null) touch.setFast(new Prefs(this).get("fast_forward"));
         touch.setListener(new TouchControls.Listener() {
             public void buttons(int mask) { nativeTouch(mask); }
             public void menu() { nativeMenu(); }

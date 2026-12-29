@@ -51,6 +51,7 @@ public class LauncherActivity extends Activity {
 
     static final String GITHUB_URL = "https://github.com/cricastrocoli/tp4droid";
     static final String YOUTUBE_URL = "https://www.youtube.com/@cricas";
+    static final String SITE_URL = "https://cricas.net";
 
     private enum Page { HOME, SETTINGS, CONTROLS, NET, ABOUT, CHEEVOS, SLOTS }
 
@@ -151,6 +152,7 @@ public class LauncherActivity extends Activity {
         footer.addView(madeBy, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         footer.addView(link(R.drawable.ic_github, true, getString(R.string.link_github), GITHUB_URL));
         footer.addView(link(R.drawable.ic_youtube, false, getString(R.string.link_youtube), YOUTUBE_URL));
+        footer.addView(link(R.drawable.ic_site, true, getString(R.string.link_site), SITE_URL));
         TextView ver = text("v" + version(), 12, INK_DIM, false);
         ver.setPadding(dp(6), 0, 0, 0);
         footer.addView(ver);
@@ -475,10 +477,11 @@ public class LauncherActivity extends Activity {
         LinearLayout list = pageColumn(R.string.settings);
         section(list, R.string.section_screen);
         View first = option(list, R.string.setting_view, R.string.setting_view_desc, new Choice() {
-            final int[] names = {R.string.off, R.string.view_on, R.string.view_tall};
+            final int[] names = {R.string.off, R.string.view_on, R.string.view_tall, R.string.view_rival};
             public String label() { return getString(names[prefs.view()]); }
-            public void change(int s) { prefs.setView(wrap(prefs.view() + s, 3)); }
+            public void change(int s) { prefs.setView(wrap(prefs.view() + s, 4)); }
         });
+        toggle(list, R.string.setting_tall, R.string.setting_tall_desc, "tall_road2");
         option(list, R.string.setting_map, R.string.setting_map_desc, new Choice() {
             public String label() { return getString(prefs.on("map_top") ? R.string.pos_top : R.string.pos_bottom); }
             public void change(int s) { prefs.toggle("map_top"); }
@@ -502,6 +505,11 @@ public class LauncherActivity extends Activity {
         toggle(list, R.string.setting_rear, R.string.setting_rear_desc, "rear_warning");
         toggle(list, R.string.setting_ghost, R.string.setting_ghost_desc, "ghost");
         toggle(list, R.string.setting_best, R.string.setting_best_desc, "best_times");
+        toggle(list, R.string.setting_fuel, R.string.setting_fuel_desc, "infinite_fuel");
+        option(list, R.string.setting_fast, R.string.setting_fast_desc, new Choice() {
+            public String label() { return prefs.get("fast_forward") == 0 ? getString(R.string.off) : prefs.get("fast_forward") + "x"; }
+            public void change(int s) { prefs.set("fast_forward", Prefs.stepFast(prefs.get("fast_forward"), s)); }
+        });
         section(list, R.string.controls);
         toggle(list, R.string.setting_modern, R.string.setting_modern_desc, "modern_controls");
         option(list, R.string.setting_deadzone, R.string.setting_deadzone_desc, new Choice() {
@@ -739,7 +747,7 @@ public class LauncherActivity extends Activity {
     // ---- Controls --------------------------------------------------------------------------
 
     private static final int[] SNES_LABELS = {R.string.snes_b, R.string.snes_a, R.string.snes_y, R.string.snes_x,
-            R.string.snes_l, R.string.snes_r, R.string.snes_start, R.string.snes_select};
+            R.string.snes_l, R.string.snes_r, R.string.snes_start, R.string.snes_select, R.string.setting_fast};
 
     private View controlsPage() {
         LinearLayout list = pageColumn(R.string.controls);
@@ -813,6 +821,7 @@ public class LauncherActivity extends Activity {
             case "rightstick": return "R3";
             case "start": return "Start";
             case "back": return "Select";
+            case "": return "-";
             default: return b;
         }
     }
@@ -1007,6 +1016,7 @@ public class LauncherActivity extends Activity {
             boolean err = failed;
             ui.post(() -> {
                 importing = false;
+                if (isFinishing() || isDestroyed()) return;  // closed meanwhile
                 importDone(r, err);
             });
         }, "import").start();

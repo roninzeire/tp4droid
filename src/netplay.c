@@ -46,6 +46,7 @@ enum {
   kSendFrames = 48,     // the last frames of local buttons in every packet (packets get lost)
   kHashes = 32,
   kPacketMax = 1400,
+  kGuestGone = 5,       // seconds without a guest that asked to join (it asks five times a second)
 };
 
 typedef struct {
@@ -73,7 +74,7 @@ static struct {
   uint32_t lastHashFrame, lastHash;
   bool haveHash;
   double lastSend, lastReceive, lastHello, started;
-} net;
+} net = {.fd = -1};
 
 static char deviceName[64];
 
@@ -135,6 +136,7 @@ static bool openSocket(int port) {
 }
 
 static void reset(void) {
+  if(net.fd >= 0) close(net.fd);
   memset(&net, 0, sizeof(net));
   net.fd = -1;
 }
@@ -166,6 +168,8 @@ bool net_join(const char* address, int port, int game) {
   hints.ai_socktype = SOCK_DGRAM;
   if(getaddrinfo(address, NULL, &hints, &res) != 0 || res == NULL) {
     fail(NET_ERR_ADDRESS, "Couldn't find that address.");
+    close(net.fd);
+    net.fd = -1;
     return false;
   }
   memcpy(&net.peer, res->ai_addr, sizeof(net.peer));
@@ -213,6 +217,7 @@ static void sendInputs(void) {
 static int beacon(char* b, size_t size) {
   char name[64];
   snprintf(name, sizeof(name), "%s", deviceName);
+  name[sizeof(name) - 1] = 0;
   if(!name[0] && (gethostname(name, sizeof(name)) != 0 || strcmp(name, "localhost") == 0)) snprintf(name, sizeof(name), "TP4Droid");
   return snprintf(b, size, "TP4D 1 %d %d %s", net.game, net.port, name);
 }
@@ -269,10 +274,14 @@ static void refuse(const struct sockaddr_in* to, bool bare) {
   for(int k = 0; k < 3; k++) sendTo(to, no, (size_t) len);
 }
 
+static bool fromPeer(const struct sockaddr_in* from) {
+  return net.havePeer && from->sin_addr.s_addr == net.peer.sin_addr.s_addr && from->sin_port == net.peer.sin_port;
+}
+
 static void received(const uint8_t* p, size_t n, const struct sockaddr_in* from) {
   char text[kPacketMax + 1];
   if(n >= 17 && memcmp(p, "TPI2", 4) == 0) {
-    if(!net.havePeer || from->sin_addr.s_addr != net.peer.sin_addr.s_addr || from->sin_port != net.peer.sin_port) return;
+    if(!fromPeer(from)) return;
     net.lastReceive = now();
     if(net.host && net.state == NET_WAITING) net.state = NET_PLAYING;  // the guest got the welcome
     uint32_t first = get32(p + 4);
@@ -321,18 +330,20 @@ static void received(const uint8_t* p, size_t n, const struct sockaddr_in* from)
       refuse(from, false);  // the host keeps waiting for the right game
       return;
     }
-    if(!net.havePeer) {
+    // A guest that started again comes from another port of the same device.
+    if(!net.havePeer || (net.state == NET_WAITING && from->sin_addr.s_addr == net.peer.sin_addr.s_addr)) {
       net.peer = *from;
       net.havePeer = true;
-      net.lastReceive = now();
     }
-    if(from->sin_addr.s_addr != net.peer.sin_addr.s_addr || from->sin_port != net.peer.sin_port) return;
+    if(!fromPeer(from)) return;
+    net.lastReceive = now();
     // The welcome carries the host's options (the guest's game must run like the host's).
     char w[kPacketMax];
     int len = snprintf(w, sizeof(w), "TP4D-WELCOME 1 %d\n%s", net.game, net.settings);
     sendTo(from, w, (size_t) (len < (int) sizeof(w) ? len : (int) sizeof(w) - 1));
     return;
   }
+  if(!net.host && !fromPeer(from)) return;  // only the host asked answers
   if(!net.host && strncmp(text, "TP4D-WELCOME 1 ", 15) == 0 && net.state == NET_WAITING) {
     const char* body = strchr(text, '\n');
     snprintf(net.settings, sizeof(net.settings), "%s", body ? body + 1 : "");
@@ -365,6 +376,8 @@ NetState net_poll(void) {
   double t = now();
   if(net.state == NET_WAITING) {
     if(net.host) {
+      // A guest that asked and went away before the race: the place is free again.
+      if(net.havePeer && t - net.lastReceive > kGuestGone) net.havePeer = false;
       // Announce the game on the network twice a second (the launcher lists these).
       if(t - net.lastHello > 0.5) {
         broadcastBeacon();

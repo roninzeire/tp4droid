@@ -35,7 +35,8 @@ final class NetLobby {
     private final Listener listener;
     private final List<Host> hosts = new ArrayList<>();
     private volatile boolean running;
-    private DatagramSocket socket;
+    private volatile DatagramSocket socket;
+    private volatile Thread worker;  // the one thread listening now
     private WifiManager.MulticastLock lock;
     private WifiManager.WifiLock wifiLock;
 
@@ -57,7 +58,8 @@ final class NetLobby {
             lock.acquire();
         }
         wifiLock = wifiLock(context);
-        new Thread(this::listen, "lobby").start();
+        worker = new Thread(this::listen, "lobby");
+        worker.start();
     }
 
     void stop() {
@@ -82,7 +84,7 @@ final class NetLobby {
     }
 
     // "Anyone hosting?" to the whole network and to each network's own broadcast address.
-    private void seek() {
+    private void seek(DatagramSocket socket) {
         byte[] q = "TP4D-SEEK 1".getBytes();
         java.util.List<InetAddress> to = new ArrayList<>();
         try {
@@ -100,20 +102,31 @@ final class NetLobby {
         }
     }
 
+    // Goes on trying while the page shows: the Wi-Fi may come back.
     private void listen() {
+        while (mine()) {
+            listenOnce();
+            if (mine()) try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+        }
+    }
+
+    private boolean mine() { return running && Thread.currentThread() == worker; }
+
+    private void listenOnce() {
+        DatagramSocket socket = null;
         try {
-            socket = new DatagramSocket(null);
+            this.socket = socket = new DatagramSocket(null);
             socket.setReuseAddress(true);
             socket.setBroadcast(true);
             socket.setSoTimeout(1000);
             socket.bind(new InetSocketAddress(BEACON_PORT));
             byte[] buf = new byte[512];
             long lastTick = 0, lastSeek = 0;
-            while (running) {
+            while (mine()) {
                 boolean changed = false;
                 if (System.currentTimeMillis() - lastSeek > 1000) {
                     lastSeek = System.currentTimeMillis();
-                    seek();
+                    seek(socket);
                 }
                 try {
                     DatagramPacket p = new DatagramPacket(buf, buf.length);

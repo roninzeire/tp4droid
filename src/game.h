@@ -89,7 +89,14 @@ void tg_game_set_md_two_paced(TgGame* game, bool on);
 void tg_game_set_md_portuguese(TgGame* game, bool on);
 // Full view and side by side draw the road 1.3 times taller, with the horizon low as in the
 // original; tall road draws it twice as tall, filling the screen.
+// Top Gear 2 and 3000: their 1-player races, whose view is the whole screen already; the HUD and
+// the car stay where they are. (From Top Gear PC 2.4.0, like the two below.)
 void tg_game_set_tall_road(TgGame* game, bool on);
+// Top Gear's full view in 1-player races: the computer rival's view stays, in the bottom quarter
+// of the screen, under the player's.
+void tg_game_set_rival_view(TgGame* game, bool on);
+// A cheat: the players' cars never use fuel (tg_port_infinite_fuel).
+void tg_game_set_infinite_fuel(TgGame* game, bool on);
 // Camera smoothing: hills move the horizon gently. Top Gear: in the full view; Top Gear 2 and
 // 3000: in 1-player races.
 void tg_game_set_camera_smoothing(TgGame* game, bool on);

@@ -116,12 +116,15 @@ final class UpdateCheck {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean checking = new java.util.concurrent.atomic.AtomicBoolean();
+
     // Checks in the background if the last check is a day old; calls back on success.
     static void checkIfDue(Context c, Listener listener) {
         SharedPreferences p = prefs(c);
         long now = System.currentTimeMillis();
         // (A check saved before the APK's address or the notes were kept counts as not done.)
         if (now - p.getLong("checked", 0) < INTERVAL_MS && p.contains("apk") && p.contains("notes")) return;
+        if (!checking.compareAndSet(false, true)) return;  // one at a time
         Context app = c.getApplicationContext();
         new Thread(() -> {
             HttpURLConnection http = null;
@@ -147,7 +150,7 @@ final class UpdateCheck {
                 prefs(app).edit()
                         .putString("tag", release.getString("tag_name"))
                         .putString("url", release.getString("html_url"))
-                        .putString("apk", apk)
+                        .putString("apk", apk == null ? "" : apk)  // (null would leave it as never checked)
                         .putString("notes", release.optString("body", ""))
                         .putLong("checked", now)
                         .apply();
@@ -155,6 +158,7 @@ final class UpdateCheck {
             } catch (Exception e) {
                 Log.v("TP4Droid", "update check: " + e);
             } finally {
+                checking.set(false);
                 if (http != null) http.disconnect();
             }
         }, "update-check").start();

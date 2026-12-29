@@ -2,14 +2,17 @@
 <resources>
     <string name="app_name">TP4Droid</string>
     <string name="tagline">16-BIT RACING</string>
-    <string name="made_by">Android port by <b>cricastrocoli</b></string>
+    <string name="made_by">by <b>cricastrocoli</b></string>
     <string name="link_github">GitHub</string>
     <string name="link_youtube">YouTube</string>
+    <string name="link_site" translatable="false">cricas.net</string>
 
     <string name="credits_title">TP4Droid</string>
     <string name="credits_port">Android port by cricastrocoli, made with the help of generative AI (Claude Code, by Anthropic; code review by DeepSeek).\nBased on Top Gear PC, the PC port by Chris Bradshaw (thebradshaw), used with his permission.</string>
     <string name="credits_built_on_title">Built on</string>
     <string name="credits_built_on">Top Gear PC, by Chris Bradshaw\nLakeSnes, by angelo-wf (MIT)\nSDL3 (zlib) · zlib · rcheevos, by RetroAchievements (MIT)</string>
+    <string name="credits_support_title">Support</string>
+    <string name="credits_support" translatable="false">cricas.net   ·   youtube.com/@Cricas</string>
     <string name="credits_notice">A fan project, not affiliated with or endorsed by Kemco, Gremlin Graphics or Nintendo. Top Gear is a trademark of its owners. You need your own copy of the game (ROM); none is included.</string>
     <string name="console_md">Genesis</string>
     <string name="credits_md_title">Top Gear 2 (Genesis)</string>
@@ -54,9 +57,16 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="setting_view">Full-screen view</string>
-    <string name="setting_view_desc">In 1-player races your view fills the screen instead of sharing it with the computer\'s. Tall road: the road fills more of it.</string>
+    <string name="setting_view_desc">In 1-player races your view fills the screen instead of sharing it with the computer\'s. Tall road: the road fills more of it. With the rival: the computer\'s view stays in a strip at the bottom (Top Gear).</string>
     <string name="view_on">On</string>
     <string name="view_tall">Tall road</string>
+    <string name="view_rival">With the rival</string>
+    <string name="setting_tall">Tall road (Top Gear 2 and 3000)</string>
+    <string name="setting_tall_desc">In 1-player races the road is drawn twice as tall, as if seen from higher up, so you see more of what is ahead.</string>
+    <string name="setting_fuel">Infinite fuel</string>
+    <string name="setting_fuel_desc">In the three SNES games your car never uses fuel, so there is no need to stop for it. The other cars still use theirs. Races run with it do not count as best times or for the ghost car.</string>
+    <string name="setting_fast">Fast forward</string>
+    <string name="setting_fast_desc">Hold R3 (the right stick pressed in), or its button on the screen, and the game runs this many times as fast, handy in menus and intros. The button can be changed in Controls. Not in Wi-Fi races.</string>
     <string name="setting_ghost">Ghost car</string>
     <string name="setting_ghost_desc">In 1-player races, your best race on each course comes back as a see-through car to race against.</string>
     <string name="setting_modern">Modern controls</string>

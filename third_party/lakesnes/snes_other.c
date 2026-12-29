@@ -194,6 +194,10 @@ bool snes_loadState(Snes* snes, uint8_t* data, int size) {
   }
   // load data
   snes_handleState(snes, sh);
+  if(sh->failed || sh->offset != size) {  // damaged: the machine is now half of each
+    sh_free(sh);
+    return false;
+  }
   if(version == 3 && snes->cart->dsp4 != NULL) dsp4_loadedOld(snes->cart->dsp4);
   // finish
   sh_free(sh);

@@ -16,7 +16,8 @@ void* tg_unzip_rom(const unsigned char* zip, size_t size, size_t* outSize) {
   size_t eocd = 0;
   bool found = false;
   for(size_t i = size - 22 + 1; i-- > 0 && size - i <= 65557; ) {
-    if(RD32(zip + i) == 0x06054b50) { eocd = i; found = true; break; }
+    // (Its comment ends the file: the mark alone can also be part of a comment.)
+    if(RD32(zip + i) == 0x06054b50 && i + 22 + RD16(zip + i + 20) == size) { eocd = i; found = true; break; }
   }
   if(!found) return NULL;
   unsigned entries = RD16(zip + eocd + 10);
@@ -33,9 +34,8 @@ void* tg_unzip_rom(const unsigned char* zip, size_t size, size_t* outSize) {
     if(cd + 46 + nameLen > size) return NULL;
     const char* name = (const char*) zip + cd + 46;
     const char* ext = name + nameLen - 4;
-    bool isRom = nameLen > 4 && (SDL_strncasecmp(ext, ".sfc", 4) == 0 || SDL_strncasecmp(ext, ".smc", 4) == 0 ||
-                                 SDL_strncasecmp(ext, ".bin", 4) == 0 || SDL_strncasecmp(ext, ".gen", 4) == 0 ||
-                                 SDL_strncasecmp(ext + 1, ".md", 3) == 0);
+    bool isRom = (nameLen > 3 && SDL_strncasecmp(name + nameLen - 3, ".md", 3) == 0) || (nameLen > 4 && (SDL_strncasecmp(ext, ".sfc", 4) == 0 || SDL_strncasecmp(ext, ".smc", 4) == 0 ||
+                                 SDL_strncasecmp(ext, ".bin", 4) == 0 || SDL_strncasecmp(ext, ".gen", 4) == 0));
     if((method == 0 || method == 8) && raw > 0 && raw <= 8u << 20 &&
        (best < 0 || (isRom && !bestIsRom) || (isRom == bestIsRom && raw > bestRaw))) {
       best = e; bestIsRom = isRom; bestComp = comp; bestRaw = raw; bestLocal = local; bestMethod = method;

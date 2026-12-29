@@ -13,11 +13,12 @@ static uint8_t sh_readByte(StateHandler* sh);
 
 StateHandler* sh_init(bool saving, const uint8_t* data, int size) {
   StateHandler* sh = calloc(1, sizeof(StateHandler));  // zeroed: fields added later rely on it
+  if(!saving && size < 0) size = 0;
   sh->saving = saving;
   sh->offset = 0;
   if(!saving) {
-    sh->data = malloc(size);
-    memcpy(sh->data, data, size);
+    sh->data = malloc(size > 0 ? size : 1);
+    if(size > 0) memcpy(sh->data, data, size);
     sh->allocSize = size;
   } else {
     sh->data = malloc(1024);
@@ -42,7 +43,8 @@ static void sh_writeByte(StateHandler* sh, uint8_t val) {
 
 static uint8_t sh_readByte(StateHandler* sh) {
   if(sh->offset >= sh->allocSize) {
-    // reading above data (should never happen)
+    // reading above data: a damaged state
+    sh->failed = true;
     return 0;
   }
   return sh->data[sh->offset++];
@@ -104,7 +106,7 @@ void sh_handleWords(StateHandler* sh, ...) {
       for(int i = 0; i < 16; i += 8) sh_writeByte(sh, (val >> i) & 0xff);
     } else {
       uint16_t val = 0;
-      for(int i = 0; i < 16; i += 8) val |= sh_readByte(sh) << i;
+      for(int i = 0; i < 16; i += 8) val |= (uint32_t) sh_readByte(sh) << i;
       *v = val;
     }
   }
@@ -122,7 +124,7 @@ void sh_handleWordsS(StateHandler* sh, ...) {
       for(int i = 0; i < 16; i += 8) sh_writeByte(sh, (val >> i) & 0xff);
     } else {
       uint16_t val = 0;
-      for(int i = 0; i < 16; i += 8) val |= sh_readByte(sh) << i;
+      for(int i = 0; i < 16; i += 8) val |= (uint32_t) sh_readByte(sh) << i;
       *v = (int16_t) val;
     }
   }
@@ -140,7 +142,7 @@ void sh_handleInts(StateHandler* sh, ...) {
       for(int i = 0; i < 32; i += 8) sh_writeByte(sh, (val >> i) & 0xff);
     } else {
       uint32_t val = 0;
-      for(int i = 0; i < 32; i += 8) val |= sh_readByte(sh) << i;
+      for(int i = 0; i < 32; i += 8) val |= (uint32_t) sh_readByte(sh) << i;
       *v = val;
     }
   }
@@ -158,7 +160,7 @@ void sh_handleIntsS(StateHandler* sh, ...) {
       for(int i = 0; i < 32; i += 8) sh_writeByte(sh, (val >> i) & 0xff);
     } else {
       uint32_t val = 0;
-      for(int i = 0; i < 32; i += 8) val |= sh_readByte(sh) << i;
+      for(int i = 0; i < 32; i += 8) val |= (uint32_t) sh_readByte(sh) << i;
       *v = (int32_t) val;
     }
   }
@@ -196,7 +198,7 @@ void sh_handleFloats(StateHandler* sh, ...) {
       for(int i = 0; i < 32; i += 8) sh_writeByte(sh, (val >> i) & 0xff);
     } else {
       uint32_t val = 0;
-      for(int i = 0; i < 32; i += 8) val |= sh_readByte(sh) << i;
+      for(int i = 0; i < 32; i += 8) val |= (uint32_t) sh_readByte(sh) << i;
       uint8_t valData[4] = {};
       *((uint32_t*) valData) = val;
       *v = *((float*) valData);
@@ -268,6 +270,10 @@ void sh_handleWordArray(StateHandler* sh, uint16_t* data, int size) {
       data[i] |= sh_readByte(sh) << 8;
     }
   }
+}
+
+void sh_check(StateHandler* sh, bool ok) {
+  if(!sh->saving && !ok) sh->failed = true;
 }
 
 void sh_placeInt(StateHandler* sh, int location, uint32_t value) {

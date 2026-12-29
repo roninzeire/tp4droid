@@ -1714,10 +1714,12 @@ restart:
     Tg2DrawBigString(r);
     // The cursor's two sprites.
     uint16_t item = dp_d(r, 0x8D), y = dp_d(r, 0xAF);
-    ws(0x0500 + y, rom9f((uint16_t) (0xC6E0 + item * 2)));
+    // (Portuguese: "2 JOGADORES" is wider than "2 PLAYERS", so the two stand further out.)
+    uint16_t out = tg_port_lang == 1 && item == 0 ? (w(0x1CDB) ? 10 : 2) : 0;
+    ws(0x0500 + y, (uint16_t) (rom9f((uint16_t) (0xC6E0 + item * 2)) - out));
     ws(0x0502 + y, 0x30E2);
     ws(0x0301 + y, 0x0100);
-    ws(0x0504 + y, rom9f((uint16_t) (0xC6EA + item * 2)));
+    ws(0x0504 + y, (uint16_t) (rom9f((uint16_t) (0xC6EA + item * 2)) + out));
     ws(0x0506 + y, 0x70E2);
     ws(0x0305 + y, 0x0100);
     dp_set_d(r, 0xAF, (uint16_t) (y + 8));

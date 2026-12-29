@@ -183,6 +183,12 @@ void dsp_handleState(Dsp* dsp, StateHandler* sh) {
       &dsp->channel[i].sampleOut, NULL
     );
   }
+  sh_check(sh, dsp->noiseRate < 32 && dsp->firBufferIndex < 8);  // they index tables
+  for(int i = 0; i < 8; i++) {
+    const DspChannel* c = &dsp->channel[i];
+    sh_check(sh, c->adsrState <= 3 && c->startDelay <= 5 && c->blockOffset <= 9 && c->bufferOffset <= 8 && c->bufferOffset % 4 == 0);
+    for(int k = 0; k < 4; k++) sh_check(sh, c->adsrRates[k] < 32);
+  }
   sh_handleByteArray(sh, dsp->ram, 0x80);
 }
 

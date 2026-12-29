@@ -204,12 +204,14 @@ struct Ppu {
   bool hudMapTop;              // full view: the map stays at the top left
   bool hudStay;                // full view: the HUD keeps its rows (Top Gear 2 draws it over the view)
   bool hudSpeedBottom;         // full view: the speedometer and timer go to the bottom right
+  bool rivalView;             // full view: the computer rival's view stays, in the bottom quarter
   float roadScale;            // full view: how much taller the road is drawn (0: 1.3, horizon low as in the original)
   int wideMargin;             // widescreen: extra pixels on each side (0: off)
   bool camSmooth;             // hills move the horizon gently (camera smoothing, ppu_full.c)
   // Frames with PPU_HILLS: the row where the road starts on level ground, and the line the
   // player's car stands on, which stays put.
   int16_t tallRow, tallAnchor;
+  float tallScale;            // ... and how much taller the road between them is drawn (tall road: 2)
   bool objGroundOrder;        // objGround is the object's place in the game's list (Top Gear 3000), not its line
   uint8_t soloKind;           // soloRows' rows: 0 Top Gear 3000's (scroll, colours, mode), 2 Top Gear 2's (register writes)
   bool soloInset;             // PPU_SOLO: the other view too, into insetBuffer (XRGB, PPU_INSET_W x PPU_INSET_H)
@@ -298,7 +300,7 @@ typedef struct PpuSoloObjs {
 #define PPU_NEW_PICTURE 32  // with interpSpans: the game's picture changed this frame
 #define PPU_SOLO 64         // 2 players, only one's view: the whole screen with PPU_FULL_VIEW, else half of it, in the middle
 #define PPU_SOLO_BOTTOM 128 // ... the bottom one's (else the top one's)
-#define PPU_HILLS 128       // without PPU_SOLO: a 1-player race frame of Top Gear 2 / 3000 with smoothed hills (tallRow)
+#define PPU_HILLS 128       // without PPU_SOLO: a 1-player race frame of Top Gear 2 / 3000 with smoothed hills or a tall road (tallRow)
 
 #define PPU_INSET_W 256     // soloInset: the other view as the game draws it
 #define PPU_INSET_H 104

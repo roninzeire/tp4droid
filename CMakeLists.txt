@@ -31,6 +31,7 @@ endif()
 add_library(tgcore STATIC
   src/coverage.c
   src/fiber.c
+  src/safe_file.c
   src/game.c
   src/input_script.c
   src/lockstep.c
@@ -200,6 +201,8 @@ add_executable(m68k_dis tools/md/m68k_dis.c)
 target_link_libraries(m68k_dis PRIVATE tgcore)
 add_executable(tg_headless tools/tg_headless.c)
 target_link_libraries(tg_headless PRIVATE tgcore)
+add_executable(sweep tools/sweep.c)
+target_link_libraries(sweep PRIVATE tgcore)
 
 if(TG_BUILD_FRONTEND)
   find_package(SDL3 CONFIG QUIET)
@@ -224,7 +227,7 @@ if(TG_BUILD_FRONTEND)
   target_link_libraries(topgear PRIVATE tgcore SDL3::SDL3 rcheevos)
   tg_ui_sources(topgear)
   # The launcher: choose the ROM and the options, then start topgear.exe.
-  add_executable(topgear-launcher WIN32 src/launcher.c src/rom.c src/sha256.c src/steam_shortcut.c src/cheevos.c src/netplay.c)
+  add_executable(topgear-launcher WIN32 src/launcher.c src/rom.c src/sha256.c src/steam_shortcut.c src/cheevos.c src/netplay.c src/safe_file.c)
   target_include_directories(topgear-launcher PRIVATE src)
   target_link_libraries(topgear-launcher PRIVATE SDL3::SDL3 rcheevos)
   if(ZLIB_FOUND)
@@ -277,6 +280,19 @@ add_test(NAME rear_warning COMMAND rear_warning_test)
 add_executable(pad_slots_test tests/pad_slots_test.c)
 target_include_directories(pad_slots_test PRIVATE src)
 add_test(NAME pad_slots COMMAND pad_slots_test)
+add_executable(safe_file_test tests/safe_file_test.c)
+target_link_libraries(safe_file_test PRIVATE tgcore)
+add_test(NAME safe_file COMMAND safe_file_test)
+add_executable(bad_state_test tests/bad_state_test.c)
+target_link_libraries(bad_state_test PRIVATE tgcore)
+foreach(game 1 2 3)
+  set(bad_state_rom "${TG${game}_TEST_ROM}")
+  if(game EQUAL 1)
+    set(bad_state_rom "${TG_TEST_ROM}")
+  endif()
+  add_test(NAME bad_state_tg${game} COMMAND bad_state_test "${bad_state_rom}")
+  set_tests_properties(bad_state_tg${game} PROPERTIES SKIP_RETURN_CODE 77)
+endforeach()
 if(UNIX)
   # Network races need the same TP4Droid on both devices; each says which one to update.
   add_executable(net_version_test tests/net_version_test.c src/netplay.c)
@@ -439,6 +455,9 @@ if(TG_TEST_ROM)
     add_test(NAME interp_road_shape COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/interp_road_shape.py
       --bin $<TARGET_FILE:tg_headless> --rom ${TG_TEST_ROM} --input ${CMAKE_SOURCE_DIR}/tests/inputs/race_2p_native.txt
       --from 5200 --frames 5700)
+    # Infinite fuel, and the rival view.
+    add_test(NAME tg1_extras COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/upstream_extras.py --game 1
+      --bin $<TARGET_FILE:tg_headless> --rom ${TG_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs)
     # Camera smoothing over hills: no black band between the scenery and the hill.
     add_test(NAME tg1_camera_black COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tg1_camera_black.py
       --bin $<TARGET_FILE:tg_headless> --rom ${TG_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs)
@@ -540,6 +559,9 @@ if(TG2_TEST_ROM)
     # at a high frame rate): the pass checked against 1-player races, every picture drawn, the race unchanged.
     add_test(NAME tg2_solo_view COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/tg2_solo_view.py
       --bin $<TARGET_FILE:tg_headless> --rom ${TG2_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs/topgear2)
+    # Infinite fuel, and the tall road.
+    add_test(NAME tg2_extras COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/upstream_extras.py --game 2
+      --bin $<TARGET_FILE:tg_headless> --rom ${TG2_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs/topgear2)
     add_test(NAME tg2_pause_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/pause_views.py --game 2
       --bin $<TARGET_FILE:tg_headless> --rom ${TG2_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs/topgear2)
   endif()
@@ -548,6 +570,9 @@ set(TG3_TEST_ROM "" CACHE FILEPATH "Your Top Gear 3000 (USA) ROM, for its tests"
 if(TG3_TEST_ROM)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_FOUND)
+    # Infinite fuel, and the tall road.
+    add_test(NAME tg3_extras COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/upstream_extras.py --game 3
+      --bin $<TARGET_FILE:tg_headless> --rom ${TG3_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000)
     add_test(NAME tg3_pause_views COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/pause_views.py --game 3
       --bin $<TARGET_FILE:tg_headless> --rom ${TG3_TEST_ROM} --inputs ${CMAKE_SOURCE_DIR}/tests/inputs/topgear3000)
     # One player's view alone in 4:3: no old picture every other frame (the sky's kept line state).

@@ -727,3 +727,91 @@ const char* tg3_lang_text(uint32_t adr) {
   }
   return lo < sizeof kTexts / sizeof kTexts[0] && kTexts[lo].adr == key ? kTexts[lo].pt : NULL;
 }
+
+// ---- The track description's headings ---------------------------------------------------
+// TRACK DESCRIPTION, LENGTH, CONDITIONS, SYSTEM and NAME are part of the page's picture (the
+// map at VRAM $5000, tiles from $1000): drawn again in Portuguese with the sprites' font, in
+// the tiles the English ones had, once the picture is in VRAM. The page's texts are drawn
+// every frame, so this is asked every frame too.
+
+enum { kPageMap = 0x5000, kPageTiles = 0x1000, kPageBlank = 0x0448, kPageGreen = 0x0C00, kPageCells = 16 };
+
+typedef struct {
+  const char* pt;
+  uint8_t row, col, cells;  // the map cells it is drawn in
+  uint8_t up;               // pixels to move it up (its tiles' first row is blank)
+  bool centred;
+} Heading;
+
+static const Heading kHeadings[] = {
+  {"DADOS DA PISTA", 2, 8, 16, 0, true}, {"EXTENSÃO", 8, 2, 9, 0, false}, {"CONDIÇÕES", 12, 2, 10, 0, false},
+  {"SISTEMA", 23, 17, 8, 1, true}, {"NOME", 25, 18, 6, 1, true},
+};
+// The English ones' cells, blanked first; and their tiles, which nothing else on the page uses.
+static const uint8_t kEnglish[][3] = {{2, 8, 16}, {8, 2, 6}, {12, 2, 9}, {22, 18, 6}, {23, 18, 6}, {24, 19, 4}, {25, 19, 4}};
+static const uint8_t kPageRuns[][2] = {{0x49, 16}, {0x6C, 6}, {0xA0, 8}, {0xCA, 16}};
+enum { kPageTileCount = 46 };
+
+static uint16_t page_tile(int i) {
+  int k = 0;
+  while(i >= kPageRuns[k][1]) i -= kPageRuns[k++][1];
+  return (uint16_t) (kPageRuns[k][0] + i);
+}
+
+static uint32_t page_hash(void) {
+  uint32_t h = 0x811C9DC5u;
+  for(int i = 0; i < kPageTileCount; i++) {
+    uint16_t w[16];
+    tg_port_vram_read((uint16_t) (kPageTiles + page_tile(i) * 16), w, 16);
+    for(int y = 0; y < 16; y++) h = (h ^ w[y]) * 0x01000193u;
+  }
+  return h;
+}
+
+void tg3_lang_track_page(void) {
+  static uint32_t ours;  // the tiles as this left them (a page shown again may only get its map)
+  uint16_t w[16];
+  if(tg_port_lang != 1) return;
+  tg_port_vram_read(kPageMap + 2 * 32 + 8, w, 1);
+  if(w[0] != 0x0C49) return;
+  tg_port_vram_read(kPageMap + 25 * 32 + 22, w, 1);
+  if(w[0] != 0x0CD9) return;
+  uint32_t h = page_hash();
+  if(h != 0x3CC04C1Du && (ours == 0 || h != ours)) return;
+  const uint16_t blank = kPageBlank;
+  for(size_t i = 0; i < sizeof kEnglish / sizeof kEnglish[0]; i++)
+    for(int c = 0; c < kEnglish[i][2]; c++) tg_port_vram_write((uint16_t) (kPageMap + kEnglish[i][0] * 32 + kEnglish[i][1] + c), &blank, 1);
+  int used = 0;
+  for(size_t i = 0; i < sizeof kHeadings / sizeof kHeadings[0]; i++) {
+    const Heading* head = &kHeadings[i];
+    uint8_t strip[8][kPageCells * 8] = {{0}};
+    int most = head->cells * 8, x = 0;
+    for(int pass = head->centred ? 0 : 1; pass < 2; pass++) {  // first its width, then the letters
+      if(pass == 1) x = head->centred ? (most - x + 1) / 2 : 0;
+      for(const char* s = head->pt; *s; ) {
+        uint8_t c, accent;
+        s = tg3_lang_next(s, &c, &accent);
+        if(c == ' ') { x += 6; continue; }
+        uint16_t code = (uint16_t) (c - 0x27);  // capitals only
+        if(pass == 1) {
+          uint8_t px[64];
+          tg_port_vram_read((uint16_t) (tg_port_obj_base() + code * 16), w, 16);
+          tg3_lang_tile_to_px(w, 4, px, false, false);
+          if(accent != TG3_PLAIN) tg3_lang_accent(px, 8, 8, accent, 1, 0);
+          for(int y = head->up; y < 8; y++) for(int k = 0; k < 8; k++) if(px[y * 8 + k] && x + k < most) strip[y - head->up][x + k] = 1;
+        }
+        x += tg_read8(0x8085E5u + code);
+      }
+    }
+    for(int c = 0; c < head->cells; c++) {
+      uint8_t px[64], any = 0;
+      for(int y = 0; y < 8; y++) for(int k = 0; k < 8; k++) any |= px[y * 8 + k] = strip[y][c * 8 + k];
+      if(!any || used == kPageTileCount) continue;
+      uint16_t tile = page_tile(used++), cell = (uint16_t) (kPageGreen | tile);
+      tg3_lang_px_to_tile(px, 4, w);
+      tg_port_vram_write((uint16_t) (kPageTiles + tile * 16), w, 16);
+      tg_port_vram_write((uint16_t) (kPageMap + head->row * 32 + head->col + c), &cell, 1);
+    }
+  }
+  ours = page_hash();
+}

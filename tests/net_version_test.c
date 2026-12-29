@@ -5,6 +5,8 @@
 #include "../src/app_version.h"
 
 #include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <string.h>
@@ -88,6 +90,8 @@ static void guestSees(const char* answer, NetError error) {
 }
 
 int main(void) {
+  if(fcntl(0, F_GETFD) == -1) open("/dev/null", O_RDONLY);
+  net_close();  // before any race
   char t[64], no[64];
   const int code = TG_APP_VERSION_CODE;
   snprintf(no, sizeof(no), "TP4D-NO %d 0", code);
@@ -113,6 +117,47 @@ int main(void) {
   guestSees(t, NET_ERR_OLD_THERE);
   snprintf(t, sizeof(t), "TP4D-NO %d 1", code);
   guestSees(t, NET_ERR_GAME);
+
+  // A host turned to by a guest that goes away before the race takes the next one; a guest
+  // started again (another port of the same device) is taken straight away.
+  {
+    snprintf(t, sizeof(t), "TP4D-JOIN 3 0 %d", code);
+    char got[128];
+    struct sockaddr_in from, host = loop(kPort);
+    int a = rawSocket(kOther), b = rawSocket(kOther + 1);
+    CHECK(net_host(kPort, 0, ""), "host");
+    sendText(a, &host, t);
+    pollFor(60);
+    CHECK(receiveText(a, got, sizeof(got), &from) > 0 && strncmp(got, "TP4D-WELCOME", 12) == 0, "first guest \"%s\"", got);
+    sendText(b, &host, t);
+    pollFor(60);
+    CHECK(receiveText(b, got, sizeof(got), &from) > 0 && strncmp(got, "TP4D-WELCOME", 12) == 0, "guest started again \"%s\"", got);
+    net_close();
+    close(a);
+    close(b);
+  }
+  // A guest listens only to the host it asked.
+  {
+    int host = rawSocket(kPort), other = rawSocket(kOther);
+    CHECK(net_join("127.0.0.1", kPort, 0), "join");
+    pollFor(50);
+    char join[128];
+    struct sockaddr_in guest;
+    receiveText(host, join, sizeof(join), &guest);
+    sendText(other, &guest, "TP4D-NO");
+    sendText(other, &guest, "TP4D-WELCOME 1 0\n");
+    pollFor(60);
+    CHECK(net_state() == NET_WAITING, "somebody else's answer: state %d", net_state());
+    sendText(host, &guest, "TP4D-WELCOME 1 0\n");
+    pollFor(60);
+    CHECK(net_state() == NET_PLAYING, "the host's answer: state %d", net_state());
+    net_close();
+    close(host);
+    close(other);
+  }
+  // Nothing open: closing it leaves the program's own files alone.
+  net_close();
+  CHECK(fcntl(0, F_GETFD) != -1 || errno != EBADF, "standard input closed");
 
   if(failures) { printf("%d failure(s)\n", failures); return 1; }
   printf("net_version: ok\n");

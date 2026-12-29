@@ -740,10 +740,11 @@ void Tg2RaceVblank1P(TgRegs* r) {
 
 static void race_vblank_1p(TgRegs* r) {
   // Widescreen: this frame is a race frame, which the PPU redraws wider (PPU_RACE_FRAME).
-  // Camera smoothing: the race (not its pause screen) is redrawn with its hills smoothed (PPU_HILLS).
+  // Camera smoothing and tall road: the race, paused too, is redrawn with its road taller or
+  // shorter (PPU_HILLS).
   uint16_t mode = w(0x0100);
   if(tg_port_wide_margin || tg_port_interp || tg_port_smooth_hills)
-    tg_port_race_frame = (uint8_t) (1 | (tg_port_smooth_hills && !neg(mode) ? 128 : 0));
+    tg_port_race_frame = (uint8_t) (1 | (tg_port_smooth_hills ? 128 : 0));
   uint32_t db = (uint32_t) r->db << 16;
   tg2_md_paused = neg(mode);  // the Mega Drive music (an enhancement) waits with the pause
   bool changed = mode != w(0x00F2);

@@ -18,6 +18,7 @@ bool tg_port_best_changed;
 
 void tg_port_best_note(int player, uint16_t course, uint16_t time) {
   if(tg_port_best_player != 0 && player != tg_port_best_player) return;
+  if(tg_port_infinite_fuel) return;
   if(course >= TG_BEST_COURSES || time == 0 || (time & 0x8000)) return;  // not finished
   uint16_t* b = &tg_port_best[course];
   if(*b == 0 || time < *b) {

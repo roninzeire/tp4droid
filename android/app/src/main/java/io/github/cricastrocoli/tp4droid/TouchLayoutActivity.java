@@ -60,6 +60,7 @@ public class TouchLayoutActivity extends Activity {
         boolean md = prefs.selected() == Roms.MD_TG2;
         controls.setMegaDrive(md);
         controls.setLayout(prefs.layout(md));
+        controls.setFast(prefs.get("fast_forward"));
         controls.setEditing(true, this::update);
         root.addView(controls, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));

@@ -203,15 +203,20 @@ final class GameMenu extends FrameLayout {
 
         section(list, R.string.section_screen);
         option(list, R.string.setting_view, R.string.setting_view_desc, "full_view", new Opt() {
-            final int[] names = {R.string.off, R.string.view_on, R.string.view_tall};
-            int cur() { return !on("full_view") ? 0 : on("tall_road") ? 2 : 1; }
+            final int[] names = {R.string.off, R.string.view_on, R.string.view_tall, R.string.view_rival};
+            // The Mega Drive game's is only on or off.
+            final int choices = hidden.contains("rival_view") ? 2 : 4;
+            int cur() { return !on("full_view") ? 0 : choices == 2 ? 1 : on("rival_view") ? 3 : on("tall_road") ? 2 : 1; }
             public String text() { return str(names[cur()]); }
             public void step(int s) {
-                int v = ((cur() + s) % 3 + 3) % 3;
+                int v = ((cur() + s) % choices + choices) % choices;
                 put("full_view", v > 0 ? 1 : 0);
+                if (choices == 2) return;
                 put("tall_road", v == 2 ? 1 : 0);
+                put("rival_view", v == 3 ? 1 : 0);
             }
         });
+        toggle(list, R.string.setting_tall, R.string.setting_tall_desc, "tall_road2");
         option(list, R.string.setting_map, R.string.setting_map_desc, "map_top", new Opt() {
             public String text() { return str(on("map_top") ? R.string.pos_top : R.string.pos_bottom); }
             public void step(int s) { put("map_top", on("map_top") ? 0 : 1); }
@@ -241,6 +246,11 @@ final class GameMenu extends FrameLayout {
         toggle(list, R.string.setting_rear, R.string.setting_rear_desc, "rear_warning");
         toggle(list, R.string.setting_ghost, R.string.setting_ghost_desc, "ghost");
         toggle(list, R.string.setting_best, R.string.setting_best_desc, "best_times");
+        toggle(list, R.string.setting_fuel, R.string.setting_fuel_desc, "infinite_fuel");
+        option(list, R.string.setting_fast, R.string.setting_fast_desc, "fast_forward", new Opt() {
+            public String text() { return get("fast_forward") == 0 ? str(R.string.off) : get("fast_forward") + "x"; }
+            public void step(int s) { put("fast_forward", Prefs.stepFast(get("fast_forward"), s)); }
+        });
 
         section(list, R.string.controls);
         toggle(list, R.string.setting_modern, R.string.setting_modern_desc, "modern_controls");

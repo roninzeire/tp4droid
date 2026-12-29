@@ -41,7 +41,7 @@ static void record(void) {
     // Over the line for the last time.
     g_recording = false;
     TgGhostLap* best = &tg_port_ghosts[g_course];
-    if(g_count > 1 && (best->count == 0 || g_clock < best->time)) {
+    if(g_count > 1 && !tg_port_infinite_fuel && (best->count == 0 || g_clock < best->time)) {
       best->time = g_clock;
       best->count = g_count;
       memcpy(best->samples, g_race, (size_t) g_count * sizeof(TgGhostSample));

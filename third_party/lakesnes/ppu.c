@@ -116,6 +116,8 @@ Ppu* ppu_init(Snes* snes) {
   ppu->hudLine = NULL;
   ppu->camSmooth = ppu->objGroundOrder = false;
   ppu->tallRow = ppu->tallAnchor = 0;
+  ppu->tallScale = 1;
+  ppu->rivalView = false;
   ppu->lineOut = NULL;
   for(int i = 0; i < PPU_OBJS; i++) ppu->objGround[i] = PPU_NO_GROUND;
   memset(ppu->objShift, 0, sizeof(ppu->objShift));
@@ -249,6 +251,7 @@ void ppu_handleState(Ppu* ppu, StateHandler* sh) {
     &ppu->fixedColorR, &ppu->fixedColorG, &ppu->fixedColorB, &ppu->brightness, &ppu->mode,
     &ppu->ppu1openBus, &ppu->ppu2openBus, NULL
   );
+  sh_check(sh, ppu->mode < 8 && ppu->objSize < 8);  // they index tables
   sh_handleWords(sh,
     &ppu->vramPointer, &ppu->vramIncrement, &ppu->vramReadBuffer, &ppu->objTileAdr1, &ppu->objTileAdr2,
     &ppu->hCount, &ppu->vCount, NULL

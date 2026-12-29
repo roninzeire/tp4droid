@@ -23,16 +23,17 @@ import java.util.Locale;
 // (src/game.c, mdButtons).
 public class TouchControls extends View {
     // The buttons, in the game's TG_BTN_* bits (src/game.h); MENU is the app's own.
-    static final int DPAD = 0, B = 1, A = 2, Y = 3, X = 4, L = 5, R = 6, START = 7, SELECT = 8, MENU = 9, KINDS = 10;
+    static final int DPAD = 0, B = 1, A = 2, Y = 3, X = 4, L = 5, R = 6, START = 7, SELECT = 8, MENU = 9, FAST = 10, KINDS = 11;
     static final int COPY = 100;  // a copy's id: COPY * n + kind
     private static final int BTN_B = 1, BTN_Y = 2, BTN_SELECT = 4, BTN_START = 8, BTN_UP = 16, BTN_DOWN = 32,
-            BTN_LEFT = 64, BTN_RIGHT = 128, BTN_A = 256, BTN_X = 512, BTN_L = 1024, BTN_R = 2048;
-    private static final int[] MASK = {0, BTN_B, BTN_A, BTN_Y, BTN_X, BTN_L, BTN_R, BTN_START, BTN_SELECT, 0};
-    private static final String[] LABEL = {"", "B", "A", "Y", "X", "L", "R", "START", "SELECT", "MENU"};
+            BTN_LEFT = 64, BTN_RIGHT = 128, BTN_A = 256, BTN_X = 512, BTN_L = 1024, BTN_R = 2048,
+            BTN_FAST = 1 << 30;  // not a SNES button: the fast forward (src/main.c, TOUCH_FAST)
+    private static final int[] MASK = {0, BTN_B, BTN_A, BTN_Y, BTN_X, BTN_L, BTN_R, BTN_START, BTN_SELECT, 0, BTN_FAST};
+    private static final String[] LABEL = {"", "B", "A", "Y", "X", "L", "R", "START", "SELECT", "MENU", ""};
     // The Super Famicom's colours for the face buttons.
     private static final int[] COLOUR = {Color.WHITE, Color.rgb(250, 200, 40), Color.rgb(230, 50, 50),
             Color.rgb(60, 180, 80), Color.rgb(70, 110, 230), Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE,
-            Color.rgb(255, 160, 70)};
+            Color.rgb(255, 160, 70), Color.WHITE};
     // The default layout (the user's, 2026-12-17): centre (fraction of the screen), radius (dp)
     // and, optionally, a nudge from that centre in dp, so groups keep their spacing on any screen
     // (A B X Y as a diamond around one point; Start beside Menu). Every pill has the same size.
@@ -41,14 +42,14 @@ public class TouchControls extends View {
             {0.13f, 0.66f, 59.2f}, {0.87f, 0.66f, FACE, 0, DIAMOND}, {0.87f, 0.66f, FACE, DIAMOND, 0},
             {0.87f, 0.66f, FACE, -DIAMOND, 0}, {0.87f, 0.66f, FACE, 0, -DIAMOND},
             {0.07f, 0.24f, PILL}, {0.93f, 0.24f, PILL}, {0.93f, 0.08f, PILL, -90, 0}, {0.07f, 0.08f, PILL},
-            {0.93f, 0.08f, PILL}};
+            {0.93f, 0.08f, PILL}, {0.07f, 0.08f, PILL, 90, 0}};
     // The Mega Drive pad's: A, B and C are Y, B and A here; X, L, R and Select aren't on it.
-    private static final String[] MD_LABEL = {"", "B", "C", "A", null, null, null, "START", null, "MENU"};
+    private static final String[] MD_LABEL = {"", "B", "C", "A", null, null, null, "START", null, "MENU", ""};
     private static final float MD_FACE = 32.8f;
     private static final float[][] MD_DEFAULT = {
             {0.13f, 0.66f, 62.4f}, {0.84f, 0.66f, MD_FACE}, {0.84f, 0.66f, MD_FACE, 70, -28},
             {0.84f, 0.66f, MD_FACE, -70, 28}, null, null, null, {0.5f, 0.08f, PILL, -45, 0}, null,
-            {0.5f, 0.08f, PILL, 45, 0}};
+            {0.5f, 0.08f, PILL, 45, 0}, {0.07f, 0.08f, PILL}};
     private boolean md;
     static final int MAX_COPIES = 4;
 
@@ -102,7 +103,12 @@ public class TouchControls extends View {
     void setMegaDrive(boolean on) { md = on; setLayout(""); }
 
     private float[][] places() { return md ? MD_DEFAULT : DEFAULT; }
-    private String label(Button b) { return (md ? MD_LABEL : LABEL)[b.kind]; }
+    private String label(Button b) { return b.kind == FAST ? fast + "x" : (md ? MD_LABEL : LABEL)[b.kind]; }
+
+    // The fast forward's speed: its button is only there while it is on (0: off).
+    private int fast;
+    void setFast(int speed) { fast = speed; invalidate(); }
+    private boolean shown(Button b) { return (b.kind != FAST || fast > 0) && (!b.hidden || editing); }
 
     // ---- Layout ----------------------------------------------------------------------------
 
@@ -229,7 +235,7 @@ public class TouchControls extends View {
     @Override
     protected void onDraw(Canvas c) {
         for (Button b : buttons) {
-            if (b.hidden && !editing) continue;
+            if (!shown(b)) continue;
             float alpha = (b.hidden ? 0.3f : 1f) * Math.min(1f, opacity);
             boolean pressed = !editing && isPressed(b);
             float r = radius(b), cx = cx(b), cy = cy(b);
@@ -309,7 +315,7 @@ public class TouchControls extends View {
         Button best = null;
         float bestD = Float.MAX_VALUE;
         for (Button b : buttons) {
-            if (b.hidden && !editing) continue;
+            if (!shown(b)) continue;
             float r = radius(b);
             float rx = b.kind == L || b.kind == R || b.kind >= START ? r * 1.6f : r;
             float dx = (x - cx(b)) / rx, dy = (y - cy(b)) / (b.kind == L || b.kind == R || b.kind >= START ? r * 0.8f : r);

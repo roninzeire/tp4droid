@@ -244,6 +244,10 @@ extern bool tg_port_checkpoint_fresh;
 extern bool tg_port_raced;  // Top Gear 3000: a race has run (set by it, cleared by the frontend)
 extern bool tg_port_checkpoint_over;  // the championship has ended: its checkpoint is no use now
 extern bool tg_port_full_view;
+// Infinite fuel (a cheat, off by default; from Top Gear PC 2.4.0): the players' cars never use
+// fuel, in the three SNES games (the Mega Drive one has none). The tank stays at what it held;
+// the computer's cars use theirs as usual. Races run with it don't count as best times or ghosts.
+extern bool tg_port_infinite_fuel;
 extern bool tg_port_smooth_hills;  // Top Gear 2 / 3000: the 1-player race's hills move the horizon gently
 extern bool tg_port_net;  // a network race: nothing the game goes by may depend on this screen's width
 extern bool tg_port_side_by_side;  // 2 players in widescreen: the views side by side
@@ -309,6 +313,7 @@ enum { TG3_PLAIN, TG3_ACUTE, TG3_GRAVE, TG3_CIRCUMFLEX, TG3_TILDE, TG3_CEDILLA }
 enum { TG3_ORDINAL = 1 };  // tg3_lang_next's letter for "º"
 const char* tg3_lang_text(uint32_t adr);
 const char* tg3_lang_name(const char* en);
+void tg3_lang_track_page(void);
 const char* tg3_lang_next(const char* s, uint8_t* c, uint8_t* accent);
 int tg3_lang_length(const char* s);
 void tg3_lang_accent(uint8_t* px, int w, int h, uint8_t accent, uint8_t ink, uint8_t outline);

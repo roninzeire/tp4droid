@@ -17,6 +17,8 @@
 // then starts in the launcher's own window: Steam's Game Mode follows one window, and an
 // AppImage stays mounted while its one program runs). tg_launcher_run (launcher.h) is then
 // its entry point, called by src/main.c, in place of main().
+#include "fast_forward.h"
+#include "safe_file.h"
 #include "launcher.h"
 #ifdef SDL_PLATFORM_IOS
 // iPhone / iPad: the launcher is the app's first screen, its files live in the app's
@@ -110,7 +112,7 @@ static struct {
 
 // Row ids on the list pages.
 enum {
-  R_NONE = 1000, R_STEAM, R_VIEW, R_MAP, R_SPEED, R_CAMERA, R_SIDE, R_NETVIEW, R_LAPS, R_RIVAL, R_REAR, R_GHOST, R_BEST, R_LANGUAGE, R_AUTOSAVE, R_MUSIC,
+  R_NONE = 1000, R_STEAM, R_VIEW, R_MAP, R_SPEED, R_CAMERA, R_SIDE, R_NETVIEW, R_LAPS, R_RIVAL, R_REAR, R_GHOST, R_BEST, R_TALL2, R_FUEL, R_FAST, R_LANGUAGE, R_AUTOSAVE, R_MUSIC,
   R_FULLSCREEN, R_WIDE, R_BLUR, R_ASPECT, R_FILTER, R_INTEGER, R_TV, R_SMOOTH, R_HIGHFPS, R_VSYNC,
   R_MODERN, R_DEADZONE, R_RUMBLE,
   R_LOGIN, R_SIGNUP, R_LOGOUT, R_RETRY, R_FIELD_USER, R_FIELD_PASS, R_LOGIN_GO,
@@ -138,10 +140,10 @@ static bool on(const char* key) { return get(key, 0) != 0; }
 
 static void saveSettings(void) {
   if(!L.settingsPath[0]) return;
-  FILE* f = fopen(L.settingsPath, "w");
-  if(f == NULL) return;
-  for(int i = 0; i < L.setCount; i++) fprintf(f, "%s %d\n", L.set[i].key, L.set[i].value);
-  fclose(f);
+  TgSafeFile s;
+  if(!tg_safe_open(&s, L.settingsPath)) return;
+  for(int i = 0; i < L.setCount; i++) fprintf(s.f, "%s %d\n", L.set[i].key, L.set[i].value);
+  tg_safe_close(&s, false);
 }
 
 static void loadSettings(void) {
@@ -195,11 +197,11 @@ static void loadSettings(void) {
 static const char* const kRomKeys[NGAMES] = {"rom", "rom2", "rom3", "rom4"};
 
 static void saveLauncher(void) {
-  FILE* f = L.launcherPath[0] ? fopen(L.launcherPath, "w") : NULL;
-  if(f == NULL) return;
-  fprintf(f, "game %d\n", L.game);
-  for(int g = 0; g < NGAMES; g++) if(L.romOk[g]) fprintf(f, "%s %s\n", kRomKeys[g], L.romPath[g]);
-  fclose(f);
+  TgSafeFile s;
+  if(!tg_safe_open(&s, L.launcherPath)) return;
+  fprintf(s.f, "game %d\n", L.game);
+  for(int g = 0; g < NGAMES; g++) if(L.romOk[g]) fprintf(s.f, "%s %s\n", kRomKeys[g], L.romPath[g]);
+  tg_safe_close(&s, false);
 }
 
 static void note(bool good, const char* s) {
@@ -639,6 +641,9 @@ static UiRow* action(int id, const char* label, const char* desc) {
   return r;
 }
 
+// The full-screen view: 0 off, 1 on, 2 with a tall road, 3 with the rival's view under it.
+static int viewChoice(void) { return !on("full_view") ? 0 : on("rival_view") ? 3 : on("tall_road") ? 2 : 1; }
+
 static void buildSettings(void) {
   if(L.steamShown) {
     section(S_section_steam);
@@ -646,10 +651,11 @@ static void buildSettings(void) {
   }
   section(S_section_screen);
   {
-    int v = !on("full_view") ? 0 : on("tall_road") ? 2 : 1;
-    const int names[3] = {S_off, S_view_on, S_view_tall};
+    int v = viewChoice();
+    const int names[4] = {S_off, S_view_on, S_view_tall, S_view_rival};
     option(R_VIEW, S_setting_view, S_setting_view_desc, S(names[v]), false);
   }
+  toggle(R_TALL2, S_setting_tall, S_setting_tall_desc, "tall_road2");
   option(R_MAP, S_setting_map, S_setting_map_desc, S(on("map_top") ? S_pos_top : S_pos_bottom), false);
   option(R_SPEED, S_setting_speed, S_setting_speed_desc, S(on("speed_bottom") ? S_pos_bottom : S_pos_top), false);
   toggle(R_CAMERA, S_setting_camera, S_setting_camera_desc, "camera_smoothing");
@@ -665,6 +671,13 @@ static void buildSettings(void) {
   toggle(R_REAR, S_setting_rear, S_setting_rear_desc, "rear_warning");
   toggle(R_GHOST, S_setting_ghost, S_setting_ghost_desc, "ghost");
   toggle(R_BEST, S_setting_best, S_setting_best_desc, "best_times");
+  toggle(R_FUEL, S_setting_fuel, S_setting_fuel_desc, "infinite_fuel");
+  {
+    char speed[16];
+    int v = get("fast_forward", 0);
+    SDL_snprintf(speed, sizeof(speed), "%dx", v);
+    option(R_FAST, S_setting_fast, S_setting_fast_desc, v ? speed : S(S_off), false);
+  }
   section(S_section_game);
   option(R_LANGUAGE, S_setting_language, S_setting_language_desc, S(on("language") ? S_language_pt : S_language_en), false);
   toggle(R_AUTOSAVE, S_setting_autosave, S_setting_autosave_desc, "auto_save");
@@ -894,9 +907,10 @@ static void rowActivate(int id, int dir, bool chosen) {
   switch(id) {
     case R_STEAM: if(chosen) addToSteam(); return;
     case R_VIEW: {
-      int v = wrap((!on("full_view") ? 0 : on("tall_road") ? 2 : 1) + s, 3);
+      int v = wrap(viewChoice() + s, 4);
       put("full_view", v > 0);
       put("tall_road", v == 2);
+      put("rival_view", v == 3);
       break;
     }
     case R_MAP: put("map_top", !on("map_top")); break;
@@ -914,6 +928,9 @@ static void rowActivate(int id, int dir, bool chosen) {
     case R_CAMERA: put("camera_smoothing", !on("camera_smoothing")); break;
     case R_GHOST: put("ghost", !on("ghost")); break;
     case R_BEST: put("best_times", !on("best_times")); break;
+    case R_TALL2: put("tall_road2", !on("tall_road2")); break;
+    case R_FUEL: put("infinite_fuel", !on("infinite_fuel")); break;
+    case R_FAST: put("fast_forward", tg_step_fast(get("fast_forward", 0), s)); break;
     case R_LANGUAGE: put("language", !on("language")); ui_portuguese = on("language"); break;
     case R_AUTOSAVE: put("auto_save", !on("auto_save")); break;
     case R_MUSIC: put("keep_music", !on("keep_music")); break;

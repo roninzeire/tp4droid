@@ -27,6 +27,7 @@ final class Prefs {
             {"aspect", "0"}, {"filter", "0"}, {"fullscreen", "1"}, {"integer_scale", "0"}, {"rumble", "1"},
             {"rumble_strong", "0"}, {"keep_music", "1"}, {"md_music", "0"}, {"md_mix", "1"}, {"smooth", "1"}, {"full_view", "1"}, {"tall_road", "0"},
             {"map_top", "0"}, {"speed_bottom", "0"}, {"wide", "1"}, {"side_by_side", "0"}, {"net_own_view", "1"}, {"net_window", "1"}, {"ghost", "0"}, {"best_times", "0"}, {"camera_smoothing", "0"},
+            {"rival_view", "0"}, {"tall_road2", "0"}, {"infinite_fuel", "0"}, {"fast_forward", "0"},
             {"auto_save", "1"}, {"high_fps", "1"}, {"tv_colour", "0"}, {"vsync", "1"}, {"rear_warning", "1"}, {"modern_controls", "1"},
             {"stick_deadzone", "4"}, {"lap_counter", "1"}, {"rival_highlight", "1"}, {"blur_fill", "1"}};
 
@@ -38,6 +39,15 @@ final class Prefs {
         int i = 0;
         while (i < DEAD_ZONES.length - 1 && DEAD_ZONES[i] < cur) i++;
         return DEAD_ZONES[Math.max(0, Math.min(DEAD_ZONES.length - 1, i + s))];
+    }
+
+    // Fast forward: how many times as fast while its button is held (src/fast_forward.h).
+    static final int[] FAST_SPEEDS = {0, 2, 3, 4, 6, 8};
+
+    static int stepFast(int cur, int s) {
+        int i = FAST_SPEEDS.length - 1;
+        while (i > 0 && FAST_SPEEDS[i] != cur) i--;
+        return FAST_SPEEDS[(i + s + FAST_SPEEDS.length) % FAST_SPEEDS.length];
     }
 
     Prefs(Context c) {
@@ -154,9 +164,13 @@ final class Prefs {
 
     void toggle(String name) { set(name, on(name) ? 0 : 1); }
 
-    // The full-screen view: off, on, or on with the tall road.
-    int view() { return !on("full_view") ? 0 : on("tall_road") ? 2 : 1; }
-    void setView(int v) { set("full_view", v > 0 ? 1 : 0); set("tall_road", v == 2 ? 1 : 0); }
+    // The full-screen view: off, on, with the tall road, or with the rival's view under it.
+    int view() { return !on("full_view") ? 0 : on("rival_view") ? 3 : on("tall_road") ? 2 : 1; }
+    void setView(int v) {
+        set("full_view", v > 0 ? 1 : 0);
+        set("tall_road", v == 2 ? 1 : 0);
+        set("rival_view", v == 3 ? 1 : 0);
+    }
 
     // Network races: both views, only this device's, or that with the other's in a small window.
     int netView() { return !on("net_own_view") ? 0 : on("net_window") ? 2 : 1; }
@@ -172,8 +186,9 @@ final class Prefs {
 
     // ---- controls.txt: the gamepad buttons for each SNES button ----------------------------
 
-    static final String[] SNES = {"B", "A", "Y", "X", "L", "R", "START", "SELECT"};
-    private static final String[] PAD_DEFAULT = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "start", "back"};
+    static final String[] SNES = {"B", "A", "Y", "X", "L", "R", "START", "SELECT", "FAST"};
+    private static final String[] PAD_DEFAULT = {"a", "b", "x", "y", "leftshoulder", "rightshoulder", "start", "back", "rightstick"};
+    static final int FAST = 8;  // not a SNES button: the fast forward
 
     private File controlsFile() { return new File(Roms.dir(context), "controls.txt"); }
 
@@ -190,6 +205,8 @@ final class Prefs {
                 if (p[0].equalsIgnoreCase(SNES[i]) && !seen[i]) { r[i] = p[2]; seen[i] = true; }
             }
         }
+        // A file from before the fast forward: R3, unless a button has it already.
+        if (!seen[FAST]) for (int i = 0; i < FAST; i++) if (r[i].equals(r[FAST])) r[FAST] = "";
         return r;
     }
 
@@ -216,7 +233,7 @@ final class Prefs {
             if (p.length == 3 && p[1].equalsIgnoreCase("pad")) for (String b : SNES) ours |= p[0].equalsIgnoreCase(b);
             if (!ours) s.append(line).append('\n');
         }
-        for (int i = 0; i < SNES.length; i++) s.append(SNES[i]).append(" pad ").append(pad[i]).append('\n');
+        for (int i = 0; i < SNES.length; i++) if (!pad[i].isEmpty()) s.append(SNES[i]).append(" pad ").append(pad[i]).append('\n');
         write(controlsFile(), s.toString());
     }
 
@@ -246,9 +263,19 @@ final class Prefs {
     }
 
     private static void write(File f, String s) {
-        try (FileOutputStream o = new FileOutputStream(f)) {
-            o.write(s.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception ignored) {
+        writeWhole(f, s.getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Written beside the old file and then put in its place, so an app closed (or a disk
+    // filled) halfway leaves what was there before (as src/safe_file.c does).
+    static boolean writeWhole(File f, byte[] data) {
+        File part = new File(f.getPath() + ".part");
+        try {
+            try (FileOutputStream o = new FileOutputStream(part)) { o.write(data); }
+            if (part.renameTo(f)) return true;
+        } catch (java.io.IOException | RuntimeException ignored) {
         }
+        part.delete();
+        return false;
     }
 }

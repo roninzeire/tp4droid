@@ -18,13 +18,15 @@
 // puts its speedometer and timer at the bottom right;
 // "<frame> highfps on|off" the high frame rate option (with smooth motion it sets the Mega Drive
 // game's race for two at the console's pace: md_tg2_set_two_paced; recordings without it: off);
+// "<frame> fuel on|off" the infinite fuel cheat, "<frame> rivalview on|off" the full view with the
+// rival's view under it;
 // "<frame> unlock A B C" opens countries up to A, B and C at the three skill levels (auto-save).
 // "<frame> poke <hex address> <hex byte>" writes a byte of work RAM before that frame (for
 // test recordings that start a race the menus would take long to reach).
 
 typedef struct {
   uint32_t frame;
-  uint8_t player;  // 0 means reset, 3 smooth motion, 4 smooth scaling (removed, ignored), 5 full view, 6 widescreen (buttons: the margin), 7 side by side, 8 ghost, 9 tall road (buttons 1 on, 0 off), 10 unlock (buttons: the countries open at each skill level, 4 bits each), 11 map at the top, 12 speedometer at the bottom, 14 high frame rate
+  uint8_t player;  // 0 means reset, 3 smooth motion, 4 smooth scaling (removed, ignored), 5 full view, 6 widescreen (buttons: the margin), 7 side by side, 8 ghost, 9 tall road (buttons 1 on, 0 off), 10 unlock (buttons: the countries open at each skill level, 4 bits each), 11 map at the top, 12 speedometer at the bottom, 14 high frame rate, 15 infinite fuel, 16 rival view
   uint32_t buttons;
   uint32_t adr;  // 13 poke: the work RAM address (buttons: the byte)
 } TgInputEvent;
@@ -44,6 +46,8 @@ typedef struct {
   bool mapTop;  // full view: the map stays at the top left
   bool speedBottom;  // full view: the speedometer and timer go to the bottom right
   bool highFps;  // the high frame rate option, as recorded
+  bool infiniteFuel;
+  bool rivalView;
   bool unlockPending;  // auto-save: countries to open before the next frame
   uint16_t unlock;
   int pokeCount;  // pokes due before the next frame

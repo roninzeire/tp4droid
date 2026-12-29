@@ -108,6 +108,7 @@ void snes_handleState(Snes* snes, StateHandler* sh) {
     &snes->portAutoRead[0], &snes->portAutoRead[1], &snes->portAutoRead[2], &snes->portAutoRead[3],
     &snes->autoJoyTimer, &snes->multiplyResult, &snes->divideA, &snes->divideResult, NULL
   );
+  sh_check(sh, snes->hPos < 1368 && snes->hPos % 2 == 0 && snes->vPos < 313);
   sh_handleInts(sh, &snes->ramAdr, &snes->frames, NULL);
   sh_handleLongLongs(sh, &snes->cycles, &snes->syncCycle, NULL);
   sh_handleDoubles(sh, &snes->apuCatchupCycles, NULL);

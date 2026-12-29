@@ -106,6 +106,9 @@ the Genesis soundtrack to the Super NES Top Gear 2.
 | Ghost car | ✔ | ✔ | ✔ | |
 | RetroAchievements (casual mode) | ✔ | ✔ | ✔ | ✔ |
 | Lap counter and rival highlight | ✔ | | | |
+| Tall road, for a road that fills more of the screen (optional) | 1 player | 1 player | 1 player | |
+| Infinite fuel (optional) | ✔ | ✔ | ✔ | |
+| Fast forward (optional) | ✔ | ✔ | ✔ | ✔ |
 
 And also:
 
@@ -113,6 +116,8 @@ And also:
   effects. Import the Genesis ROM and turn it on.
 - **[Music and sound effects together](#music-and-sound-effects-at-the-same-time)** in the
   Genesis game, which originally plays one or the other.
+- **Fast forward**: hold R3, or its touch button, and the game runs 2 to 8 times as fast. Handy for
+  intros and menus. Turn it on in the options first; it never works in races over Wi-Fi.
 - **Touch controls** you can move, resize, hide or duplicate, in a layout editor.
 - **Every button can be changed**, and the controller rumbles on crashes and nitro.
 - **Filters**: sharp pixels, smooth edges or scanlines, plus TV colours and 4:3 or 8:7.
@@ -129,7 +134,9 @@ its place:
   others.
 - **RIVAL IN PIT** blinks on the screen while they refuel.
 
-The two share a switch in the options. We also added two extras:
+The two share a switch in the options. And if you miss the rival's half of the screen, the
+full-screen view has a choice **With the rival**: your race fills most of the screen, and theirs
+stays in a strip below. We also added two extras:
 
 - **An arrow for cars about to overtake you**, on the side they're coming from, stronger the
   nearer they get. It's in all four games, with its own switch.

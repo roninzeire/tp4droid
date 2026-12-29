@@ -2,6 +2,7 @@
 // threads (libcurl on desktops, the app's Java side on Android); their answers are handed
 // back to rcheevos on the game's thread, at the next frame.
 
+#include "safe_file.h"
 #include "cheevos.h"
 
 #include <SDL3/SDL.h>
@@ -488,11 +489,10 @@ bool cheevos_read_login(const char* path, char* user, size_t userSize, char* tok
 }
 
 bool cheevos_write_login(const char* path, const char* user, const char* token) {
-  FILE* f = path && path[0] ? fopen(path, "w") : NULL;
-  if(f == NULL) return false;
-  fprintf(f, "user %s\ntoken %s\n", user, token);
-  fclose(f);
-  return true;
+  TgSafeFile s;
+  if(!tg_safe_open(&s, path)) return false;
+  fprintf(s.f, "user %s\ntoken %s\n", user, token);
+  return tg_safe_close(&s, true);
 }
 
 int cheevos_game_state(char* error, size_t size) {
