@@ -9,13 +9,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Guarda o codigo original dos botoes para baixar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: codigo-dos-botoes
-          path: android/app/src/main/java/io/github/cricastrocoli/tp4droid/Touch*.java
-          if-no-files-found: error
-
       - name: Aplicar minhas mudancas
         run: |
           python3 - <<'PY'
@@ -60,6 +53,49 @@ jobs:
                   column.addView(modBy);
           
           '''+old)
+          open(p,'w',encoding='utf-8').write(s)
+
+          # Analogico fixo e botoes transparentes
+          p='android/app/src/main/java/io/github/cricastrocoli/tp4droid/TouchControls.java'
+          s=open(p,encoding='utf-8').read()
+          def troca(a,b):
+              global s
+              assert s.count(a)==1, 'Nao achei: '+a
+              s=s.replace(a,b)
+          troca('private final int[] pointerDpad = new int[10];','''private final int[] pointerDpad = new int[10];
+              private final float[] stickX = new float[10], stickY = new float[10];''')
+          troca('(md ? 120 : 70)','(pill(b) ? 35 : md ? 120 : 70)')
+          troca('c.drawRoundRect(rect, r * 0.62f, r * 0.62f, stroke);','')
+          troca('withAlpha(Color.WHITE, 0.9f * alpha)','withAlpha(Color.WHITE, (pill(b) ? 0.5f : 0.9f) * alpha)')
+          troca('float x = e.getX(i), y = e.getY(i);','''float x = e.getX(i), y = e.getY(i);
+                      stickX[id] = x;
+                      stickY[id] = y;''')
+          troca('send();\n        return true;','send();\n        invalidate();\n        return true;')
+          troca('float d = dx * dx + dy * dy;','float d = (dx * dx + dy * dy) * (b.kind == DPAD ? 0.7f : 1f);')
+          a=s.index('    private void drawDpad(')
+          b=s.index('    private static int withAlpha')
+          s=s[:a]+'''    private void drawDpad(Canvas c, Button b, float cx, float cy, float r, float alpha) {
+                  float kx = cx, ky = cy, max = r * 0.54f;
+                  if (!editing) for (int i = 0; i < pointerButton.length; i++) {
+                      if (pointerButton[i] != b.id) continue;
+                      float dx = stickX[i] - cx, dy = stickY[i] - cy;
+                      float len = (float) Math.sqrt(dx * dx + dy * dy);
+                      if (len > max) { dx *= max / len; dy *= max / len; }
+                      kx = cx + dx;
+                      ky = cy + dy;
+                      break;
+                  }
+                  fill.setColor(withAlpha(Color.BLACK, 0.12f * alpha));
+                  c.drawCircle(cx, cy, r, fill);
+                  stroke.setColor(withAlpha(Color.WHITE, 0.8f * alpha));
+                  c.drawCircle(cx, cy, r, stroke);
+                  fill.setColor(withAlpha(Color.rgb(150, 150, 160), 0.5f * alpha));
+                  c.drawCircle(kx, ky, r * 0.46f, fill);
+                  stroke.setColor(withAlpha(Color.WHITE, 0.5f * alpha));
+                  c.drawCircle(kx, ky, r * 0.46f, stroke);
+              }
+
+          '''+s[b:]
           open(p,'w',encoding='utf-8').write(s)
 
           # Desliga o aviso de atualizacao
